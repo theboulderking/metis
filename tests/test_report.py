@@ -153,8 +153,8 @@ class TestRenderCoachingCard:
 
         assert "## Age Timings vs. Benchmarks" in card
         assert "| Age | Click Time | Arrival Time | Benchmark Click | Benchmark Arrival | Delta vs. Benchmark |" in card
-        assert "| Feudal Age | 120s | 180s | 120s | 180s | +0s |" in card
-        assert "| Castle Age | 600s | 720s | 600s | 720s | +0s |" in card
+        assert "| Feudal Age | 120s | 180s | 480s | 610s | -430s |" in card
+        assert "| Castle Age | 600s | 720s | 900s | 1060s | -340s |" in card
 
     def test_renders_tc_cadence(
         self, sample_metrics: CoachingMetrics, sample_timeline: MatchTimeline, sample_player_summary: PlayerSummary
