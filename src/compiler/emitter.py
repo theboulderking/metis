@@ -257,7 +257,7 @@ class PerEmitter:
 
         # Build actions
         actions_str = " ".join(
-            f"({action.name} {' '.join(action.commands)})" for action in rule.actions
+            f"({action.name} {' '.join(action.commands)})".rstrip() for action in rule.actions
         )
 
         lines.append("(defrule")
@@ -346,6 +346,15 @@ class PerLinter:
             if "=>" not in rule_body:
                 self._errors.append(
                     f"Rule '{rule_name}': missing '=>' separator"
+                )
+
+        # Also check single-line defrule blocks
+        single_line_rule_pattern = re.compile(r"\(defrule\s+\([^)]*\)\s*\([^)]*\)\s*\)")
+        for match in single_line_rule_pattern.finditer(content):
+            rule_body = match.group(0)
+            if "=>" not in rule_body:
+                self._errors.append(
+                    f"Rule: missing '=>' separator in single-line defrule"
                 )
 
         # Check for bare identifier immediately following (defrule

@@ -456,7 +456,7 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
             DefRule(
                 name=f"init_goal_{goal_name}",
                 rule_type=RuleType.EVENT,
-                conditions=(Fact(name="true", expression=""),),
+                conditions=(Fact(name="true", expression="true"),),
                 actions=(
                     Action(name="set-goal", commands=(str(goal_id), "0")),
                     Action(name="disable-self", commands=()),
