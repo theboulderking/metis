@@ -375,7 +375,6 @@ def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[De
                 Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn1 * 100)))),
                 Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn1 * 100)))),
             ),
-            goal_id=allocator.goal("gatherer_pct_dark"),
             comment="Dark Age gatherer percentages",
         )
     )
@@ -390,7 +389,6 @@ def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[De
                 Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn2 * 100)))),
                 Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn2 * 100)))),
             ),
-            goal_id=allocator.goal("gatherer_pct_feudal"),
             comment="Feudal Age gatherer percentages",
         )
     )
@@ -405,7 +403,6 @@ def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[De
                 Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn3 * 100)))),
                 Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn3 * 100)))),
             ),
-            goal_id=allocator.goal("gatherer_pct_castle"),
             comment="Castle Age gatherer percentages",
         )
     )
@@ -420,7 +417,6 @@ def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[De
                 Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn4 * 100)))),
                 Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn4 * 100)))),
             ),
-            goal_id=allocator.goal("gatherer_pct_imperial"),
             comment="Imperial Age gatherer percentages",
         )
     )
@@ -437,7 +433,6 @@ def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[De
                 Fact(name="unit-type-count-total", expression=f"villager < {villager_cap}"),
             ),
             actions=(Action(name="train", commands=("villager",)),),
-            goal_id=allocator.goal("train_villager"),
             comment="Train villager when below adaptive cap",
         )
     )
@@ -453,7 +448,6 @@ def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[De
                 Fact(name="can-build", expression="house"),
             ),
             actions=(Action(name="build", commands=("house",)),),
-            goal_id=allocator.goal("build_house"),
             comment="Build house when below headroom",
         )
     )
@@ -469,7 +463,6 @@ def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[De
                 Fact(name="building-type-count-total", expression="lumber-camp < 1"),
             ),
             actions=(Action(name="build", commands=("lumber-camp",)),),
-            goal_id=allocator.goal("build_lumber_camp"),
             comment="Build lumber camp",
         )
     )
@@ -484,7 +477,6 @@ def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[De
                 Fact(name="building-type-count-total", expression="mill < 1"),
             ),
             actions=(Action(name="build", commands=("mill",)),),
-            goal_id=allocator.goal("build_mill"),
             comment="Build mill",
         )
     )
@@ -499,7 +491,6 @@ def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[De
                 Fact(name="building-type-count-total", expression="mining-camp < 1"),
             ),
             actions=(Action(name="build", commands=("mining-camp",)),),
-            goal_id=allocator.goal("build_mining_camp"),
             comment="Build mining camp",
         )
     )
@@ -512,7 +503,6 @@ def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[De
             rule_type=RuleType.CONDITION,
             conditions=(Fact(name="can-research", expression="feudal-age"),),
             actions=(Action(name="research", commands=("feudal-age",)),),
-            goal_id=allocator.goal("research_feudal_age"),
             comment="Research Feudal Age",
         )
     )

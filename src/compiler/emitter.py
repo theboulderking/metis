@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .ir import Action, DefConst, DefRule, Fact, Script
+from .ir import DefConst, DefRule, Script
 
 
 # AoE2: DE rule limits
@@ -260,7 +260,7 @@ class PerEmitter:
 
         lines.append(f"(defrule {rule.name}")
         lines.append(f" {conditions_str}")
-        lines.append(f" =>")
+        lines.append(" =>")
         lines.append(f" {actions_str})")
         return lines
 

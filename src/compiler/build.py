@@ -11,7 +11,6 @@ from pathlib import Path
 
 import click
 
-from compiler.allocator import IDAllocator
 from compiler.emitter import PerEmitter, PerLinter
 from compiler.ir import Action, DefConst, DefRule, Fact, RuleType, Script
 from modules.schemas import MetisConfig, load_core_macro_config, load_personality_config
@@ -148,7 +147,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
     Returns:
         Script IR ready for emission
     """
-    allocator = IDAllocator()
     constants: list[DefConst] = []
     facts: list[Fact] = []
     actions: list[Action] = []
