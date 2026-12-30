@@ -239,6 +239,7 @@ class PerEmitter:
         """Emit a defrule line in AoE2: DE format.
 
         Format:
+        ; rule_name
         (defrule
          (fact ...)
          =>
@@ -247,6 +248,7 @@ class PerEmitter:
         lines: list[str] = []
         if rule.comment:
             lines.append(f"; {rule.comment}")
+        lines.append(f"; {rule.name}")
 
         # Build conditions
         conditions_str = " ".join(
@@ -258,7 +260,7 @@ class PerEmitter:
             f"({action.name} {' '.join(action.commands)})" for action in rule.actions
         )
 
-        lines.append(f"(defrule {rule.name}")
+        lines.append("(defrule")
         lines.append(f" {conditions_str}")
         lines.append(" =>")
         lines.append(f" {actions_str})")
@@ -345,6 +347,15 @@ class PerLinter:
                 self._errors.append(
                     f"Rule '{rule_name}': missing '=>' separator"
                 )
+
+        # Check for bare identifier immediately following (defrule
+        # AoE2: DE defrule syntax does not allow a rule name after defrule
+        bare_defrule_pattern = re.compile(r"\(defrule\s+\w+", re.MULTILINE)
+        for match in bare_defrule_pattern.finditer(content):
+            line_num = content[:match.start()].count("\n") + 1
+            self._errors.append(
+                f"Line {line_num}: bare identifier after (defrule is not allowed"
+            )
 
         # Check for goal:N and timer:N tokens
         if re.search(r"goal:\d+", content):

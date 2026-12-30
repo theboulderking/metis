@@ -61,7 +61,8 @@ class TestPerEmitterBasic:
             ),
         )
         result = emitter.emit_per(script)
-        assert "(defrule build_village_rule" in result
+        assert "(defrule" in result
+        assert "; build_village_rule" in result
         assert "=>" in result
         assert "; Build village when possible" in result
 
@@ -84,11 +85,13 @@ class TestPerEmitterBasic:
             ),
         )
         result = emitter.emit_per(script)
-        # Check the format: (defrule name\n (facts)\n =>\n (actions))
+        # Check the format: ; test_rule\n(defrule\n (facts)\n =>\n (actions))
         lines = result.split("\n")
         rule_lines = [l for l in lines if "defrule" in l or "=>" in l]
-        assert any("(defrule test_rule" in l for l in rule_lines)
+        assert any("(defrule" in l for l in rule_lines)
         assert any("=>" in l for l in rule_lines)
+        # Rule name should be in a comment line above
+        assert any("; test_rule" in l for l in lines)
 
 
 class TestPerEmitterFormatting:
@@ -207,7 +210,7 @@ class TestPerEmitterSyntax:
     def test_validate_balanced_parens(self) -> None:
         """Valid syntax should pass validation."""
         emitter = PerEmitter()
-        content = "(defconst X 1)\n(defrule test\n (fact)\n =>\n (action))"
+        content = "(defconst X 1)\n(defrule\n (fact)\n =>\n (action))"
         # Should not raise
         emitter._validate_syntax(content)
 
@@ -252,7 +255,7 @@ class TestPerEmitterSyntax:
     def test_validate_arrow_ok(self) -> None:
         """Arrow lines should be allowed."""
         emitter = PerEmitter()
-        content = "(defrule test\n (fact)\n =>\n (action))"
+        content = "(defrule\n (fact)\n =>\n (action))"
         # Should not raise
         emitter._validate_syntax(content)
 
@@ -323,7 +326,7 @@ class TestPerLinter:
     def test_lint_valid_content(self) -> None:
         """Valid content should pass linting."""
         linter = PerLinter()
-        content = "(defconst X 1)\n(defrule test\n (fact)\n =>\n (action))"
+        content = "(defconst X 1)\n(defrule\n (fact)\n =>\n (action))"
         result = linter.lint_content(content)
         assert result.valid is True
 
@@ -362,7 +365,7 @@ class TestPerLinter:
     def test_lint_rejects_missing_arrow(self) -> None:
         """defrule without => should be rejected."""
         linter = PerLinter()
-        content = "(defrule test (fact) (action))"
+        content = "(defrule (fact) (action))"
         result = linter.lint_content(content)
         assert result.valid is False
         assert any("missing '=>'" in e for e in result.errors)
@@ -370,7 +373,7 @@ class TestPerLinter:
     def test_lint_rejects_goal_token(self) -> None:
         """goal:N tokens should be rejected."""
         linter = PerLinter()
-        content = "(defrule test (fact) => (action) goal:1)"
+        content = "(defrule (fact) => (action) goal:1)"
         result = linter.lint_content(content)
         assert result.valid is False
         assert any("goal:N" in e for e in result.errors)
@@ -378,10 +381,18 @@ class TestPerLinter:
     def test_lint_rejects_timer_token(self) -> None:
         """timer:N tokens should be rejected."""
         linter = PerLinter()
-        content = "(defrule test (fact) => (action) timer:5)"
+        content = "(defrule (fact) => (action) timer:5)"
         result = linter.lint_content(content)
         assert result.valid is False
         assert any("timer:N" in e for e in result.errors)
+
+    def test_lint_rejects_bare_identifier_after_defrule(self) -> None:
+        """Bare identifier immediately following (defrule should be rejected."""
+        linter = PerLinter()
+        content = "(defrule my_rule (fact) => (action))"
+        result = linter.lint_content(content)
+        assert result.valid is False
+        assert any("bare identifier after (defrule" in e for e in result.errors)
 
     def test_lint_file(self, tmp_path) -> None:
         """lint_file should lint file on disk."""
@@ -457,8 +468,9 @@ class TestEmitterIntegration:
         result = emitter.emit_per(script)
         assert "FullScript" in result
         assert "(defconst MAX_UNITS 100)" in result
-        assert "(defrule build_village_rule" in result
-        assert "(defrule train_worker_rule" in result
+        assert "; build_village_rule" in result
+        assert "; train_worker_rule" in result
+        assert "(defrule" in result
         assert "=>" in result
 
     def test_emit_and_write_roundtrip(self, tmp_path) -> None:

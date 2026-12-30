@@ -440,4 +440,29 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
         )
     )
 
+    # --- Goal initialization rules ---
+    # AoE2: DE uninitialized goals start at -1, so we must explicitly set them to 0
+    # for the (goal <id> 0) pattern to trigger.
+    goal_names = [
+        "feudal_age_hit",
+        "first_wave_warning",
+        "idle_check",
+        "counter_unit_feedback",
+        "castle_age_hit",
+    ]
+    for goal_name in goal_names:
+        goal_id = allocator.get_goal_id(goal_name)
+        rules.append(
+            DefRule(
+                name=f"init_goal_{goal_name}",
+                rule_type=RuleType.EVENT,
+                conditions=(Fact(name="true", expression=""),),
+                actions=(
+                    Action(name="set-goal", commands=(str(goal_id), "0")),
+                    Action(name="disable-self", commands=()),
+                ),
+                comment=f"Initialize goal {goal_name} to 0",
+            )
+        )
+
     return rules
