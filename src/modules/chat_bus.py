@@ -340,7 +340,6 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
                 Action(name="set-goal", commands=(str(feudal_goal_id), "1")),
                 Action(name="disable-self", commands=()),
             ),
-            goal_id=feudal_goal_id,
             comment="Feudal Age hit milestone chat",
         )
     )
@@ -365,7 +364,6 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
                 Action(name="set-goal", commands=(str(wave_goal_id), "1")),
                 Action(name="disable-self", commands=()),
             ),
-            goal_id=wave_goal_id,
             comment="First wave warning milestone chat",
         )
     )
@@ -390,7 +388,6 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
                 Action(name="set-goal", commands=(str(idle_goal_id), "1")),
                 Action(name="disable-self", commands=()),
             ),
-            goal_id=idle_goal_id,
             comment="Idle check reminder milestone chat",
         )
     )
@@ -415,7 +412,6 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
                 Action(name="set-goal", commands=(str(counter_goal_id), "1")),
                 Action(name="disable-self", commands=()),
             ),
-            goal_id=counter_goal_id,
             comment="Counter unit feedback milestone chat",
         )
     )
@@ -440,7 +436,6 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
                 Action(name="set-goal", commands=(str(castle_goal_id), "1")),
                 Action(name="disable-self", commands=()),
             ),
-            goal_id=castle_goal_id,
             comment="Castle Age hit milestone chat",
         )
     )

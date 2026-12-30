@@ -36,44 +36,10 @@ class TestPerEmitterBasic:
         result = emitter.emit_per(script)
         assert "(defconst MAX_UNITS 100)" in result
         assert "(defconst START_TIME 0)" in result
-        assert ";; Max unit count" in result
-
-    def test_emit_script_with_facts(self) -> None:
-        """Script with facts should emit defact lines."""
-        emitter = PerEmitter()
-        script = Script(
-            name="TestScript",
-            facts=(
-                Fact(
-                    name="has_village",
-                    expression="(exists village)",
-                    comment="Check for village",
-                ),
-            ),
-        )
-        result = emitter.emit_per(script)
-        assert "(defact has_village (exists village))" in result
-        assert ";; Check for village" in result
-
-    def test_emit_script_with_actions(self) -> None:
-        """Script with actions should emit defaction lines."""
-        emitter = PerEmitter()
-        script = Script(
-            name="TestScript",
-            actions=(
-                Action(
-                    name="build_village",
-                    commands=("(build village)", "(set goal 1)"),
-                    comment="Build a village",
-                ),
-            ),
-        )
-        result = emitter.emit_per(script)
-        assert "(defaction build_village (build village) (set goal 1))" in result
-        assert ";; Build a village" in result
+        assert "; Max unit count" in result
 
     def test_emit_script_with_rules(self) -> None:
-        """Script with rules should emit defrule lines."""
+        """Script with rules should emit defrule lines in AoE2: DE format."""
         emitter = PerEmitter()
         script = Script(
             name="TestScript",
@@ -90,78 +56,63 @@ class TestPerEmitterBasic:
                             commands=("(build village)",),
                         ),
                     ),
-                    goal_id=1,
                     comment="Build village when possible",
                 ),
             ),
         )
         result = emitter.emit_per(script)
         assert "(defrule build_village_rule" in result
-        assert "goal:1" in result
-        assert ";; Build village when possible" in result
+        assert "=>" in result
+        assert "; Build village when possible" in result
 
-    def test_emit_script_with_timer(self) -> None:
-        """Script with timer rules should include timer ID."""
+    def test_emit_rule_format(self) -> None:
+        """Rules should use the AoE2: DE defrule format with => separator."""
         emitter = PerEmitter()
         script = Script(
             name="TestScript",
             rules=(
                 DefRule(
-                    name="timer_rule",
-                    rule_type=RuleType.EVENT,
+                    name="test_rule",
+                    rule_type=RuleType.CONDITION,
                     conditions=(
-                        Fact(name="time_check", expression="(time > 100)"),
+                        Fact(name="cond1", expression="(test 1)"),
                     ),
                     actions=(
-                        Action(
-                            name="do_something",
-                            commands=("(action do_something)",),
-                        ),
+                        Action(name="act1", commands=("(do action)",)),
                     ),
-                    timer_id=5,
                 ),
             ),
         )
         result = emitter.emit_per(script)
-        assert "timer:5" in result
+        # Check the format: (defrule name\n (facts)\n =>\n (actions))
+        lines = result.split("\n")
+        rule_lines = [l for l in lines if "defrule" in l or "=>" in l]
+        assert any("(defrule test_rule" in l for l in rule_lines)
+        assert any("=>" in l for l in rule_lines)
 
 
 class TestPerEmitterFormatting:
     """Tests for formatting and value formatting."""
 
-    def test_format_string_value(self) -> None:
-        """String values should be quoted."""
+    def test_format_integer_value(self) -> None:
+        """Integer values should be formatted correctly."""
         emitter = PerEmitter()
         script = Script(
             name="TestScript",
-            constants=(DefConst(name="NAME", value="hello"),),
+            constants=(DefConst(name="X", value=42),),
         )
         result = emitter.emit_per(script)
-        assert '"hello"' in result
+        assert "(defconst X 42)" in result
 
-    def test_format_boolean_value(self) -> None:
-        """Boolean values should be true/false."""
-        emitter = PerEmitter()
-        script = Script(
-            name="TestScript",
-            constants=(
-                DefConst(name="FLAG_TRUE", value=True),
-                DefConst(name="FLAG_FALSE", value=False),
-            ),
-        )
-        result = emitter.emit_per(script)
-        assert "(defconst FLAG_TRUE true)" in result
-        assert "(defconst FLAG_FALSE false)" in result
+    def test_format_rejects_float(self) -> None:
+        """Float values should raise ValueError at IR level."""
+        with pytest.raises(ValueError):
+            DefConst(name="X", value=3.14)
 
-    def test_format_tuple_value(self) -> None:
-        """Tuple values should be formatted as lists."""
-        emitter = PerEmitter()
-        script = Script(
-            name="TestScript",
-            constants=(DefConst(name="COORDS", value=(10, 20)),),
-        )
-        result = emitter.emit_per(script)
-        assert "(defconst COORDS (10 20))" in result
+    def test_format_rejects_bool(self) -> None:
+        """Boolean values should raise ValueError at IR level."""
+        with pytest.raises(ValueError):
+            DefConst(name="FLAG", value=True)
 
     def test_custom_indent(self) -> None:
         """Custom indent should be used."""
@@ -196,69 +147,36 @@ class TestPerEmitterLinting:
         assert result.valid is True
         assert len(result.errors) == 0
 
-    def test_lint_too_many_conditions(self) -> None:
-        """Rule with >16 conditions should fail linting."""
+    def test_lint_too_many_facts_and_actions(self) -> None:
+        """Rule with >16 facts+actions should fail linting."""
         emitter = PerEmitter()
         conditions = tuple(
-            Fact(name=f"cond_{i}", expression=f"(test {i})") for i in range(17)
+            Fact(name=f"cond_{i}", expression=f"(test {i})") for i in range(10)
+        )
+        actions = tuple(
+            Action(name=f"act_{i}", commands=(f"(do {i})",)) for i in range(10)
         )
         script = Script(
-            name="TooManyConditions",
+            name="TooMany",
             rules=(
                 DefRule(
                     name="too_many",
                     rule_type=RuleType.CONDITION,
                     conditions=conditions,
-                    actions=(
-                        Action(name="act1", commands=("(do action)",)),
-                    ),
-                ),
-            ),
-        )
-        result = emitter.lint(script)
-        assert result.valid is False
-        assert any("too many conditions" in e for e in result.errors)
-
-    def test_lint_too_many_actions(self) -> None:
-        """Rule with >16 actions should fail linting."""
-        emitter = PerEmitter()
-        actions = tuple(
-            Action(name=f"act_{i}", commands=(f"(do {i})",)) for i in range(17)
-        )
-        script = Script(
-            name="TooManyActions",
-            rules=(
-                DefRule(
-                    name="too_many",
-                    rule_type=RuleType.CONDITION,
-                    conditions=(
-                        Fact(name="cond1", expression="(test 1)"),
-                    ),
                     actions=actions,
                 ),
             ),
         )
         result = emitter.lint(script)
         assert result.valid is False
-        assert any("too many actions" in e for e in result.errors)
+        assert any("too many facts+actions" in e for e in result.errors)
 
     def test_lint_empty_rule(self) -> None:
         """Rule with no conditions or actions should fail linting."""
         emitter = PerEmitter()
-        # This should be caught by DefRule validation, but let's test the linter
-        # by creating a script with a rule that has empty tuples
         script = Script(name="EmptyRule")
         result = emitter.lint(script)
         assert result.valid is True  # No rules to check
-
-    def test_lint_empty_fact_expression(self) -> None:
-        """Fact with empty expression should fail linting."""
-        emitter = PerEmitter()
-        # Note: Fact validation in IR prevents empty expressions,
-        # but the linter should also catch this
-        script = Script(name="EmptyFact")
-        result = emitter.lint(script)
-        assert result.valid is True  # No facts to check
 
     def test_emit_raises_on_lint_error(self) -> None:
         """emit_per should raise LintError on invalid script."""
@@ -289,7 +207,7 @@ class TestPerEmitterSyntax:
     def test_validate_balanced_parens(self) -> None:
         """Valid syntax should pass validation."""
         emitter = PerEmitter()
-        content = "(defconst X 1)\n(defact Y (test))"
+        content = "(defconst X 1)\n(defrule test\n (fact)\n =>\n (action))"
         # Should not raise
         emitter._validate_syntax(content)
 
@@ -310,7 +228,7 @@ class TestPerEmitterSyntax:
         assert "unclosed '('" in str(exc_info.value)
 
     def test_validate_invalid_line_start(self) -> None:
-        """Line not starting with ( or ) should raise SyntaxError_."""
+        """Line not starting with ( or ) or => should raise SyntaxError_."""
         emitter = PerEmitter()
         content = "invalid line"
         with pytest.raises(SyntaxError_) as exc_info:
@@ -320,7 +238,7 @@ class TestPerEmitterSyntax:
     def test_validate_comment_lines_ok(self) -> None:
         """Comment lines should be allowed."""
         emitter = PerEmitter()
-        content = ";; This is a comment\n(defconst X 1)"
+        content = "; This is a comment\n(defconst X 1)"
         # Should not raise
         emitter._validate_syntax(content)
 
@@ -328,6 +246,13 @@ class TestPerEmitterSyntax:
         """Empty lines should be allowed."""
         emitter = PerEmitter()
         content = "\n\n(defconst X 1)\n\n"
+        # Should not raise
+        emitter._validate_syntax(content)
+
+    def test_validate_arrow_ok(self) -> None:
+        """Arrow lines should be allowed."""
+        emitter = PerEmitter()
+        content = "(defrule test\n (fact)\n =>\n (action))"
         # Should not raise
         emitter._validate_syntax(content)
 
@@ -357,15 +282,15 @@ class TestPerEmitterWrite:
         emitter.write_per(script, path)
         assert path.exists()
 
-    def test_write_ai_stub_creates_file(self, tmp_path) -> None:
-        """write_ai_stub should create 0-byte file per AoE2: DE contract."""
+    def test_write_ai_stub_creates_empty_file(self, tmp_path) -> None:
+        """write_ai_stub should create empty 0-byte file."""
         emitter = PerEmitter()
         script = Script(name="TestScript")
         path = tmp_path / "test.ai"
         emitter.write_ai_stub(script, path, "test.per")
         assert path.exists()
-        # .ai stub must be 0 bytes per Doctrine
-        assert path.stat().st_size == 0
+        content = path.read_text()
+        assert content == ""  # Empty file
 
     def test_write_per_raises_on_lint_error(self, tmp_path) -> None:
         """write_per should raise LintError on invalid script."""
@@ -398,7 +323,7 @@ class TestPerLinter:
     def test_lint_valid_content(self) -> None:
         """Valid content should pass linting."""
         linter = PerLinter()
-        content = "(defconst X 1)\n(defact Y (test))"
+        content = "(defconst X 1)\n(defrule test\n (fact)\n =>\n (action))"
         result = linter.lint_content(content)
         assert result.valid is True
 
@@ -409,6 +334,54 @@ class TestPerLinter:
         result = linter.lint_content(content)
         assert result.valid is False
         assert any("Unbalanced" in e for e in result.errors)
+
+    def test_lint_rejects_defact(self) -> None:
+        """defact should be rejected."""
+        linter = PerLinter()
+        content = "(defact test (exists unit))"
+        result = linter.lint_content(content)
+        assert result.valid is False
+        assert any("defact" in e for e in result.errors)
+
+    def test_lint_rejects_defaction(self) -> None:
+        """defaction should be rejected."""
+        linter = PerLinter()
+        content = "(defaction test (do something))"
+        result = linter.lint_content(content)
+        assert result.valid is False
+        assert any("defaction" in e for e in result.errors)
+
+    def test_lint_rejects_float_defconst(self) -> None:
+        """Float values in defconst should be rejected."""
+        linter = PerLinter()
+        content = "(defconst X 3.14)"
+        result = linter.lint_content(content)
+        assert result.valid is False
+        assert any("Float" in e for e in result.errors)
+
+    def test_lint_rejects_missing_arrow(self) -> None:
+        """defrule without => should be rejected."""
+        linter = PerLinter()
+        content = "(defrule test (fact) (action))"
+        result = linter.lint_content(content)
+        assert result.valid is False
+        assert any("missing '=>'" in e for e in result.errors)
+
+    def test_lint_rejects_goal_token(self) -> None:
+        """goal:N tokens should be rejected."""
+        linter = PerLinter()
+        content = "(defrule test (fact) => (action) goal:1)"
+        result = linter.lint_content(content)
+        assert result.valid is False
+        assert any("goal:N" in e for e in result.errors)
+
+    def test_lint_rejects_timer_token(self) -> None:
+        """timer:N tokens should be rejected."""
+        linter = PerLinter()
+        content = "(defrule test (fact) => (action) timer:5)"
+        result = linter.lint_content(content)
+        assert result.valid is False
+        assert any("timer:N" in e for e in result.errors)
 
     def test_lint_file(self, tmp_path) -> None:
         """lint_file should lint file on disk."""
@@ -452,20 +425,6 @@ class TestEmitterIntegration:
                 DefConst(name="MAX_UNITS", value=100),
                 DefConst(name="START_TIME", value=0),
             ),
-            facts=(
-                Fact(name="has_village", expression="(exists village)"),
-                Fact(name="has_worker", expression="(exists worker)"),
-            ),
-            actions=(
-                Action(
-                    name="build_village",
-                    commands=("(build village)", "(set goal 1)"),
-                ),
-                Action(
-                    name="train_worker",
-                    commands=("(train worker)",),
-                ),
-            ),
             rules=(
                 DefRule(
                     name="build_village_rule",
@@ -479,7 +438,6 @@ class TestEmitterIntegration:
                             commands=("(build village)",),
                         ),
                     ),
-                    goal_id=1,
                 ),
                 DefRule(
                     name="train_worker_rule",
@@ -493,19 +451,15 @@ class TestEmitterIntegration:
                             commands=("(train worker)",),
                         ),
                     ),
-                    goal_id=2,
                 ),
             ),
         )
         result = emitter.emit_per(script)
         assert "FullScript" in result
         assert "(defconst MAX_UNITS 100)" in result
-        assert "(defact has_village (exists village))" in result
-        assert "(defaction build_village (build village) (set goal 1))" in result
         assert "(defrule build_village_rule" in result
         assert "(defrule train_worker_rule" in result
-        assert "goal:1" in result
-        assert "goal:2" in result
+        assert "=>" in result
 
     def test_emit_and_write_roundtrip(self, tmp_path) -> None:
         """Emit and write should produce valid file."""
@@ -519,3 +473,49 @@ class TestEmitterIntegration:
         content = path.read_text()
         assert "RoundtripScript" in content
         assert "(defconst X 42)" in content
+
+    def test_emit_and_write_ai_stub_roundtrip(self, tmp_path) -> None:
+        """AI stub should be empty 0-byte file."""
+        emitter = PerEmitter()
+        script = Script(name="RoundtripScript")
+        path = tmp_path / "output.ai"
+        emitter.write_ai_stub(script, path, "output.per")
+        content = path.read_text()
+        assert content == ""
+        assert path.stat().st_size == 0
+
+
+class TestIRValidation:
+    """Tests for IR validation constraints."""
+
+    def test_defconst_rejects_float(self) -> None:
+        """DefConst should reject float values."""
+        with pytest.raises(ValueError):
+            DefConst(name="X", value=3.14)
+
+    def test_defconst_rejects_bool(self) -> None:
+        """DefConst should reject boolean values."""
+        with pytest.raises(ValueError):
+            DefConst(name="FLAG", value=True)
+
+    def test_defconst_accepts_int(self) -> None:
+        """DefConst should accept integer values."""
+        const = DefConst(name="X", value=42)
+        assert const.value == 42
+
+    def test_script_has_no_facts_or_actions(self) -> None:
+        """Script should not have facts or actions attributes."""
+        script = Script(name="Test")
+        assert not hasattr(script, "facts")
+        assert not hasattr(script, "actions")
+
+    def test_defrule_has_no_goal_or_timer(self) -> None:
+        """DefRule should not have goal_id or timer_id attributes."""
+        rule = DefRule(
+            name="test",
+            rule_type=RuleType.CONDITION,
+            conditions=(Fact(name="c", expression="(test)"),),
+            actions=(Action(name="a", commands=("(do)",)),),
+        )
+        assert not hasattr(rule, "goal_id")
+        assert not hasattr(rule, "timer_id")

@@ -24,15 +24,20 @@ class DefConst:
     """A constant definition in the IR.
 
     Represents a named constant that can be referenced in rules.
+    Only integer values are allowed (AoE2: DE .per syntax requirement).
     """
 
     name: str
-    value: Any
+    value: int
     comment: str = ""
 
     def __post_init__(self) -> None:
         if not self.name or not self.name.strip():
             raise ValueError("DefConst.name must be non-empty")
+        if not isinstance(self.value, int) or isinstance(self.value, bool):
+            raise ValueError(
+                f"DefConst.value must be an integer, got {type(self.value).__name__}"
+            )
 
 
 @dataclass(frozen=True)
@@ -80,14 +85,13 @@ class DefRule:
     """A rule definition in the IR.
 
     Represents an if-then rule with conditions and actions.
+    Format: (defrule (fact ...) => (action ...))
     """
 
     name: str
     rule_type: RuleType
     conditions: tuple[Fact, ...] = ()
     actions: tuple[Action, ...] = ()
-    goal_id: int | None = None
-    timer_id: int | None = None
     comment: str = ""
 
     def __post_init__(self) -> None:
@@ -102,13 +106,12 @@ class DefRule:
 class Script:
     """The top-level script IR.
 
-    Contains all constants, facts, actions, and rules for an AI script.
+    Contains all constants and rules for an AI script.
+    Facts and actions are only valid within DefRule.
     """
 
     name: str
     constants: tuple[DefConst, ...] = ()
-    facts: tuple[Fact, ...] = ()
-    actions: tuple[Action, ...] = ()
     rules: tuple[DefRule, ...] = ()
     metadata: dict[str, Any] = field(default_factory=dict)
 
