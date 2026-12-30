@@ -354,7 +354,7 @@ class PerLinter:
             rule_body = match.group(0)
             if "=>" not in rule_body:
                 self._errors.append(
-                    f"Rule: missing '=>' separator in single-line defrule"
+                    "Rule: missing '=>' separator in single-line defrule"
                 )
 
         # Check for bare identifier immediately following (defrule
