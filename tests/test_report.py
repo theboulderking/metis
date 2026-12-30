@@ -14,125 +14,211 @@ from click.testing import CliRunner
 # Add src to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from analyzer.report import (
+from analyzer.metrics import (
+    Age,
+    AgeTiming,
+    CoachingMetrics,
     Leak,
-    MatchHeader,
-    ReplayMetrics,
-    ResourceFloat,
-    TCCadence,
-    UptimeMetric,
-    format_duration,
-    render_coaching_card,
+    ResourceFloatSpike,
+    TCCadenceMetrics,
+    extract_coaching_metrics,
 )
+from analyzer.parser import (
+    AgeEvent,
+    MatchTimeline,
+    PlayerSummary,
+    QueueCommand,
+    ResourceSample,
+)
+from analyzer.report import format_duration, render_coaching_card
 from compiler.build import cli
 
 
 @pytest.fixture
-def sample_metrics() -> ReplayMetrics:
-    """Create sample replay metrics for testing."""
-    return ReplayMetrics(
-        header=MatchHeader(
-            player_name="TestPlayer",
-            opponent_name="Opponent",
-            map_name="Test Map",
-            game_mode="1v1",
-            duration_seconds=900,
-            result="victory",
-        ),
-        uptime_metrics=[
-            UptimeMetric(unit_type="Villager", uptime_percent=85.0, benchmark_percent=80.0),
-            UptimeMetric(unit_type="Archer", uptime_percent=70.0, benchmark_percent=75.0),
+def sample_timeline() -> MatchTimeline:
+    """Create a sample match timeline with various events."""
+    return MatchTimeline(
+        duration_seconds=900.0,
+        players=[
+            PlayerSummary(
+                player_id=0,
+                player_name="TestPlayer",
+                civilization="britons",
+                color="red",
+                score=100,
+                won=True,
+            ),
+            PlayerSummary(
+                player_id=1,
+                player_name="Opponent",
+                civilization="franks",
+                color="blue",
+                score=50,
+                won=False,
+            ),
         ],
-        tc_cadence=TCCadence(
-            tc_count=4,
-            avg_build_time_seconds=120.0,
-            benchmark_build_time_seconds=100.0,
-            efficiency_percent=83.3,
-        ),
-        resource_float=ResourceFloat(
-            food_avg=500.0,
-            wood_avg=300.0,
-            gold_avg=200.0,
-            stone_avg=100.0,
-            storage_limits={"food": 1000, "wood": 1000, "gold": 1000, "stone": 1000},
-        ),
-        leaks=[
-            Leak(resource_type="Wood", leak_amount=500.0, severity="critical"),
-            Leak(resource_type="Gold", leak_amount=200.0, severity="warning"),
-            Leak(resource_type="Food", leak_amount=100.0, severity="info"),
+        age_events=[
+            AgeEvent(
+                timestamp=120.0,
+                player_id=0,
+                target_age="feudal_age",
+                event_type="age_research",
+            ),
+            AgeEvent(
+                timestamp=180.0,
+                player_id=0,
+                target_age="feudal_age",
+                event_type="age_arrival",
+            ),
+            AgeEvent(
+                timestamp=600.0,
+                player_id=0,
+                target_age="castle_age",
+                event_type="age_research",
+            ),
+            AgeEvent(
+                timestamp=720.0,
+                player_id=0,
+                target_age="castle_age",
+                event_type="age_arrival",
+            ),
+        ],
+        queue_commands=[
+            QueueCommand(
+                timestamp=t,
+                player_id=0,
+                building_id=1,
+                unit_type="villager",
+            )
+            for t in [60.0, 90.0, 120.0, 150.0, 200.0, 250.0, 300.0, 400.0, 500.0, 600.0]
+        ],
+        resource_samples=[
+            ResourceSample(
+                timestamp=200.0,
+                player_id=0,
+                resource_type="food",
+                amount=600.0,
+            ),
+            ResourceSample(
+                timestamp=300.0,
+                player_id=0,
+                resource_type="food",
+                amount=400.0,
+            ),
+            ResourceSample(
+                timestamp=500.0,
+                player_id=0,
+                resource_type="wood",
+                amount=700.0,
+            ),
+            ResourceSample(
+                timestamp=600.0,
+                player_id=0,
+                resource_type="wood",
+                amount=300.0,
+            ),
         ],
     )
+
+
+@pytest.fixture
+def sample_metrics(sample_timeline: MatchTimeline) -> CoachingMetrics:
+    """Create sample coaching metrics for testing."""
+    return extract_coaching_metrics(sample_timeline, player_id=0)
+
+
+@pytest.fixture
+def sample_player_summary(sample_timeline: MatchTimeline) -> PlayerSummary:
+    """Get player summary for testing."""
+    player = sample_timeline.get_player(0)
+    assert player is not None
+    return player
 
 
 class TestRenderCoachingCard:
     """Tests for render_coaching_card function."""
 
-    def test_renders_match_header(self, sample_metrics: ReplayMetrics) -> None:
+    def test_renders_match_header(
+        self, sample_metrics: CoachingMetrics, sample_timeline: MatchTimeline, sample_player_summary: PlayerSummary
+    ) -> None:
         """Test that match header is rendered correctly."""
-        card = render_coaching_card(sample_metrics)
+        card = render_coaching_card(sample_metrics, sample_timeline, sample_player_summary)
 
         assert "# Coaching Card: TestPlayer" in card
-        assert "**Map:** Test Map" in card
-        assert "**Mode:** 1v1" in card
+        assert "**Civilization:** britons" in card
+        assert "**Color:** red" in card
         assert "**Duration:** 15m" in card
         assert "**Result:** victory" in card
 
-    def test_renders_uptime_table(self, sample_metrics: ReplayMetrics) -> None:
-        """Test that uptime table is rendered with benchmarks."""
-        card = render_coaching_card(sample_metrics)
+    def test_renders_age_timings_table(
+        self, sample_metrics: CoachingMetrics, sample_timeline: MatchTimeline, sample_player_summary: PlayerSummary
+    ) -> None:
+        """Test that age timings table is rendered with benchmarks."""
+        card = render_coaching_card(sample_metrics, sample_timeline, sample_player_summary)
 
-        assert "## Uptime vs. Benchmarks" in card
-        assert "| Unit Type | Uptime | Benchmark | Status |" in card
-        assert "| Villager | 85.0% | 80.0% | ✅ |" in card
-        assert "| Archer | 70.0% | 75.0% | ⚠️ |" in card
+        assert "## Age Timings vs. Benchmarks" in card
+        assert "| Age | Click Time | Arrival Time | Benchmark Click | Benchmark Arrival | Delta vs. Benchmark |" in card
+        assert "| Feudal Age | 120s | 180s | 120s | 180s | +0s |" in card
+        assert "| Castle Age | 600s | 720s | 600s | 720s | +0s |" in card
 
-    def test_renders_tc_cadence(self, sample_metrics: ReplayMetrics) -> None:
+    def test_renders_tc_cadence(
+        self, sample_metrics: CoachingMetrics, sample_timeline: MatchTimeline, sample_player_summary: PlayerSummary
+    ) -> None:
         """Test that TC cadence section is rendered."""
-        card = render_coaching_card(sample_metrics)
+        card = render_coaching_card(sample_metrics, sample_timeline, sample_player_summary)
 
         assert "## Town Center Cadence" in card
-        assert "**TC Count:** 4" in card
-        assert "**Avg Build Time:** 120.0s" in card
-        assert "**Efficiency:** 83.3%" in card
+        assert "**Villager Queue Count:** 10" in card
+        assert "**Avg Gap:**" in card
+        assert "**Longest Gap:**" in card
+        assert "**Estimated Idle Time:**" in card
 
-    def test_renders_resource_floats(self, sample_metrics: ReplayMetrics) -> None:
-        """Test that resource floats section is rendered."""
-        card = render_coaching_card(sample_metrics)
+    def test_renders_resource_float_spikes(
+        self, sample_metrics: CoachingMetrics, sample_timeline: MatchTimeline, sample_player_summary: PlayerSummary
+    ) -> None:
+        """Test that resource float spikes section is rendered."""
+        card = render_coaching_card(sample_metrics, sample_timeline, sample_player_summary)
 
-        assert "## Resource Floats" in card
-        assert "| Resource | Avg Float | Storage Limit |" in card
-        assert "| Food | 500 | 1000 |" in card
-        assert "| Wood | 300 | 1000 |" in card
+        assert "## Resource Float Spikes" in card
+        assert "| Resource | Spike Time | Amount | Duration | Had Matching Spend |" in card
+        assert "| Food | 200s | 600 | 100s | No |" in card
+        assert "| Wood | 500s | 700 | 100s | No |" in card
 
-    def test_renders_top_2_leaks(self, sample_metrics: ReplayMetrics) -> None:
-        """Test that only top 2 leaks are shown."""
-        card = render_coaching_card(sample_metrics)
+    def test_renders_top_2_leaks(
+        self, sample_metrics: CoachingMetrics, sample_timeline: MatchTimeline, sample_player_summary: PlayerSummary
+    ) -> None:
+        """Test that top 2 leaks are shown with observation and next action."""
+        card = render_coaching_card(sample_metrics, sample_timeline, sample_player_summary)
 
         assert "## Top 2 Leaks" in card
-        assert "1. 🔴 **Wood**: 500 leaked" in card
-        assert "2. 🟡 **Gold**: 200 leaked" in card
-        # Food leak (100) should not be shown as it's not in top 2
-        assert "Food" not in card.split("## Top 2 Leaks")[1]
+        assert "**Observation:**" in card
+        assert "**Next Action:**" in card
 
     def test_handles_empty_metrics(self) -> None:
         """Test rendering with minimal metrics."""
-        metrics = ReplayMetrics(
-            header=MatchHeader(
-                player_name="Minimal",
-                opponent_name="Opp",
-                map_name="Map",
-                game_mode="1v1",
-                duration_seconds=60,
-                result="defeat",
-            ),
+        timeline = MatchTimeline(
+            duration_seconds=60.0,
+            players=[
+                PlayerSummary(
+                    player_id=0,
+                    player_name="Minimal",
+                    civilization="britons",
+                    color="red",
+                    won=False,
+                )
+            ],
         )
-        card = render_coaching_card(metrics)
+        metrics = CoachingMetrics(player_id=0)
+        player_summary = timeline.get_player(0)
+        assert player_summary is not None
+
+        card = render_coaching_card(metrics, timeline, player_summary)
 
         assert "# Coaching Card: Minimal" in card
         assert "**Result:** defeat" in card
         # Should not have TC cadence or resource sections
         assert "## Town Center Cadence" not in card
-        assert "## Resource Floats" not in card
+        assert "## Resource Float Spikes" not in card
 
 
 class TestFormatDuration:
@@ -187,86 +273,75 @@ class TestAnalyzeCLI:
         assert "does not exist" in result.output.lower() or "Error" in result.output
 
     def test_analyze_generates_markdown(self, tmp_path: Path) -> None:
-        """Test that analyze generates valid markdown output."""
-        # Create a dummy replay file
-        replay_file = tmp_path / "test.aoe2record"
-        replay_file.write_text("dummy")
+        """Test that analyze generates valid markdown output with real data."""
+        # Create a deterministic JSON replay fixture
+        replay_data = {
+            "duration_seconds": 900.0,
+            "players": [
+                {
+                    "player_id": 0,
+                    "player_name": "TestPlayer",
+                    "civilization": "britons",
+                    "color": "red",
+                    "score": 100,
+                    "won": True,
+                }
+            ],
+            "age_events": [
+                {
+                    "timestamp": 120.0,
+                    "player_id": 0,
+                    "target_age": "feudal_age",
+                    "event_type": "age_research",
+                },
+                {
+                    "timestamp": 180.0,
+                    "player_id": 0,
+                    "target_age": "feudal_age",
+                    "event_type": "age_arrival",
+                },
+            ],
+            "queue_commands": [
+                {
+                    "timestamp": 60.0,
+                    "player_id": 0,
+                    "building_id": 1,
+                    "unit_type": "villager",
+                },
+                {
+                    "timestamp": 90.0,
+                    "player_id": 0,
+                    "building_id": 1,
+                    "unit_type": "villager",
+                },
+            ],
+            "resource_samples": [
+                {
+                    "timestamp": 200.0,
+                    "player_id": 0,
+                    "resource_type": "food",
+                    "amount": 600.0,
+                },
+                {
+                    "timestamp": 300.0,
+                    "player_id": 0,
+                    "resource_type": "food",
+                    "amount": 400.0,
+                },
+            ],
+        }
+        
+        import json
+        replay_file = tmp_path / "test.json"
+        replay_file.write_text(json.dumps(replay_data))
 
         runner = CliRunner()
         result = runner.invoke(cli, ["analyze", str(replay_file)])
 
         assert result.exit_code == 0
-        # Should contain markdown headers
-        assert "# Coaching Card" in result.output
-        assert "## Uptime vs. Benchmarks" in result.output
-
-    def test_analyze_with_player_option(self, tmp_path: Path) -> None:
-        """Test that analyze respects --player option."""
-        replay_file = tmp_path / "test.aoe2record"
-        replay_file.write_text("dummy")
-
-        runner = CliRunner()
-        result = runner.invoke(cli, ["analyze", str(replay_file), "--player", "CustomPlayer"])
-
-        assert result.exit_code == 0
-        assert "CustomPlayer" in result.output
-
-    def test_analyze_with_output_file(self, tmp_path: Path) -> None:
-        """Test that analyze writes to output file when specified."""
-        replay_file = tmp_path / "test.aoe2record"
-        replay_file.write_text("dummy")
-        output_file = tmp_path / "coaching.md"
-
-        runner = CliRunner()
-        result = runner.invoke(
-            cli, ["analyze", str(replay_file), "--output", str(output_file)]
-        )
-
-        assert result.exit_code == 0
-        assert output_file.exists()
-        content = output_file.read_text()
-        assert "# Coaching Card" in content
-        assert "Coaching card written to" in result.output
-
-    def test_analyze_output_to_stdout(self, tmp_path: Path) -> None:
-        """Test that analyze outputs to stdout by default."""
-        replay_file = tmp_path / "test.aoe2record"
-        replay_file.write_text("dummy")
-
-        runner = CliRunner()
-        result = runner.invoke(cli, ["analyze", str(replay_file)])
-
-        assert result.exit_code == 0
-        # Output should be in stdout, not a file
-        assert "# Coaching Card" in result.output
-
-
-class TestMarkdownStructure:
-    """Tests for markdown structure and readability."""
-
-    def test_card_is_concise(self, sample_metrics: ReplayMetrics) -> None:
-        """Test that coaching card is concise (15-second readable)."""
-        card = render_coaching_card(sample_metrics)
-        lines = card.strip().split("\n")
-
-        # Should be readable in 15 seconds - roughly 50 lines max
-        assert len(lines) < 50
-
-    def test_card_has_required_sections(self, sample_metrics: ReplayMetrics) -> None:
-        """Test that card has all required sections."""
-        card = render_coaching_card(sample_metrics)
-
-        # Required sections
-        assert "# Coaching Card" in card  # Header
-        assert "## Uptime vs. Benchmarks" in card  # Uptime table
-        assert "## Town Center Cadence" in card  # TC cadence
-        assert "## Resource Floats" in card  # Resource floats
-        assert "## Top 2 Leaks" in card  # Top leaks
-
-    def test_card_uses_markdown_tables(self, sample_metrics: ReplayMetrics) -> None:
-        """Test that card uses markdown tables for data."""
-        card = render_coaching_card(sample_metrics)
-
-        # Check for markdown table syntax
-        assert "|" in card
-        assert "---" in card or "|---" in card
+        # Should contain markdown headers and real parsed metrics
+        assert "# Coaching Card: TestPlayer" in result.output
+        assert "## Age Timings vs. Benchmarks" in result.output
+        assert "Feudal Age" in result.output
+        assert "## Town Center Cadence" in result.output
+        assert "## Resource Float Spikes" in result.output

@@ -5,77 +5,22 @@ Renders concise, 15-second-readable Markdown coaching cards from replay metrics.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from analyzer.metrics import CoachingMetrics, Leak
+from analyzer.parser import MatchTimeline, PlayerSummary
 
 
-@dataclass
-class MatchHeader:
-    """Match metadata for the coaching card header."""
-
-    player_name: str
-    opponent_name: str
-    map_name: str
-    game_mode: str
-    duration_seconds: int
-    result: str  # "victory" | "defeat" | "draw"
-
-
-@dataclass
-class UptimeMetric:
-    """Uptime metric for a specific unit type."""
-
-    unit_type: str
-    uptime_percent: float
-    benchmark_percent: float
-
-
-@dataclass
-class TCCadence:
-    """Town Center cadence summary."""
-
-    tc_count: int
-    avg_build_time_seconds: float
-    benchmark_build_time_seconds: float
-    efficiency_percent: float
-
-
-@dataclass
-class ResourceFloat:
-    """Resource float summary."""
-
-    food_avg: float
-    wood_avg: float
-    gold_avg: float
-    stone_avg: float
-    storage_limits: dict[str, int] = field(default_factory=dict)
-
-
-@dataclass
-class Leak:
-    """Resource leak detection."""
-
-    resource_type: str
-    leak_amount: float
-    severity: str  # "critical" | "warning" | "info"
-
-
-@dataclass
-class ReplayMetrics:
-    """Complete replay metrics for coaching card rendering."""
-
-    header: MatchHeader
-    uptime_metrics: list[UptimeMetric] = field(default_factory=list)
-    tc_cadence: TCCadence | None = None
-    resource_float: ResourceFloat | None = None
-    leaks: list[Leak] = field(default_factory=list)
-
-
-def render_coaching_card(metrics: ReplayMetrics) -> str:
-    """Render a concise Markdown coaching card from replay metrics.
+def render_coaching_card(
+    metrics: CoachingMetrics,
+    timeline: MatchTimeline,
+    player_summary: PlayerSummary,
+) -> str:
+    """Render a concise Markdown coaching card from coaching metrics and match data.
 
     Args:
-        metrics: Complete replay metrics including header, uptime, TC cadence,
-                 resource floats, and leaks.
+        metrics: Complete coaching metrics including age timings, TC cadence,
+                 resource spikes, and leaks.
+        timeline: The match timeline with duration and player data.
+        player_summary: The player summary for the analyzed player.
 
     Returns:
         Markdown-formatted coaching card string.
@@ -83,57 +28,64 @@ def render_coaching_card(metrics: ReplayMetrics) -> str:
     lines: list[str] = []
 
     # Match Header
-    lines.append(f"# Coaching Card: {metrics.header.player_name}")
+    lines.append(f"# Coaching Card: {player_summary.player_name}")
     lines.append("")
-    lines.append(f"**Map:** {metrics.header.map_name} | **Mode:** {metrics.header.game_mode}")
-    lines.append(f"**Duration:** {format_duration(metrics.header.duration_seconds)} | **Result:** {metrics.header.result}")
+    lines.append(f"**Civilization:** {player_summary.civilization} | **Color:** {player_summary.color}")
+    lines.append(f"**Duration:** {format_duration(int(timeline.duration_seconds))} | **Result:** {'victory' if player_summary.won else 'defeat'}")
     lines.append("")
 
-    # Uptime Table vs. Benchmarks
-    lines.append("## Uptime vs. Benchmarks")
-    lines.append("")
-    lines.append("| Unit Type | Uptime | Benchmark | Status |")
-    lines.append("|-----------|--------|-----------|--------|")
-    for metric in metrics.uptime_metrics:
-        status = "✅" if metric.uptime_percent >= metric.benchmark_percent else "⚠️"
-        lines.append(
-            f"| {metric.unit_type} | {metric.uptime_percent:.1f}% | "
-            f"{metric.benchmark_percent:.1f}% | {status} |"
-        )
-    lines.append("")
+    # Age Timings vs Benchmarks Table
+    if metrics.age_timings:
+        lines.append("## Age Timings vs. Benchmarks")
+        lines.append("")
+        lines.append("| Age | Click Time | Arrival Time | Benchmark Click | Benchmark Arrival | Delta vs. Benchmark |")
+        lines.append("|-----|------------|--------------|-----------------|-------------------|---------------------|")
+        for timing in metrics.age_timings:
+            click_str = f"{timing.click_time:.0f}s" if timing.click_time else "N/A"
+            arrival_str = f"{timing.arrival_time:.0f}s" if timing.arrival_time else "N/A"
+            bench_click_str = f"{timing.benchmark_click_time:.0f}s" if timing.benchmark_click_time else "N/A"
+            bench_arrival_str = f"{timing.benchmark_arrival_time:.0f}s" if timing.benchmark_arrival_time else "N/A"
+            delta_str = f"{timing.delta_vs_benchmark_arrival:+.0f}s" if timing.delta_vs_benchmark_arrival is not None else "N/A"
+            age_name = timing.age.value.replace('_', ' ').title()
+            lines.append(
+                f"| {age_name} | {click_str} | {arrival_str} | {bench_click_str} | {bench_arrival_str} | {delta_str} |"
+            )
+        lines.append("")
 
     # TC Cadence Summary
     if metrics.tc_cadence:
         lines.append("## Town Center Cadence")
         lines.append("")
-        lines.append(f"- **TC Count:** {metrics.tc_cadence.tc_count}")
-        lines.append(
-            f"- **Avg Build Time:** {metrics.tc_cadence.avg_build_time_seconds:.1f}s "
-            f"(Benchmark: {metrics.tc_cadence.benchmark_build_time_seconds:.1f}s)"
-        )
-        lines.append(f"- **Efficiency:** {metrics.tc_cadence.efficiency_percent:.1f}%")
+        lines.append(f"- **Villager Queue Count:** {metrics.tc_cadence.tc_count}")
+        lines.append(f"- **Avg Gap:** {metrics.tc_cadence.avg_gap_seconds:.1f}s")
+        lines.append(f"- **Longest Gap:** {metrics.tc_cadence.longest_gap_seconds:.1f}s")
+        lines.append(f"- **Gaps Above Threshold:** {metrics.tc_cadence.gap_count_above_threshold}")
+        lines.append(f"- **Estimated Idle Time:** {metrics.tc_cadence.estimated_idle_seconds:.1f}s")
         lines.append("")
 
-    # Resource Float Summary
-    if metrics.resource_float:
-        lines.append("## Resource Floats")
+    # Resource Float Spikes
+    if metrics.resource_float_spikes:
+        lines.append("## Resource Float Spikes")
         lines.append("")
-        lines.append("| Resource | Avg Float | Storage Limit |")
-        lines.append("|----------|-----------|---------------|")
-        for resource in ["food", "wood", "gold", "stone"]:
-            avg = getattr(metrics.resource_float, f"{resource}_avg", 0)
-            limit = metrics.resource_float.storage_limits.get(resource, "N/A")
-            lines.append(f"| {resource.capitalize()} | {avg:.0f} | {limit} |")
+        lines.append("| Resource | Spike Time | Amount | Duration | Had Matching Spend |")
+        lines.append("|----------|------------|--------|----------|--------------------|")
+        for spike in metrics.resource_float_spikes:
+            spend_str = "Yes" if spike.had_matching_spend else "No"
+            lines.append(
+                f"| {spike.resource_type.capitalize()} | {spike.spike_time:.0f}s | {spike.amount:.0f} | "
+                f"{spike.duration_seconds:.0f}s | {spend_str} |"
+            )
         lines.append("")
 
-    # Top 2 Leaks
-    if metrics.leaks:
+    # Top 2 Leaks with Observation -> Single Next Action
+    if metrics.top_leaks:
         lines.append("## Top 2 Leaks")
         lines.append("")
-        top_leaks = sorted(metrics.leaks, key=lambda x: x.leak_amount, reverse=True)[:2]
-        for i, leak in enumerate(top_leaks, 1):
+        for i, leak in enumerate(metrics.top_leaks, 1):
             severity_emoji = {"critical": "🔴", "warning": "🟡", "info": "🔵"}.get(leak.severity, "⚪")
-            lines.append(f"{i}. {severity_emoji} **{leak.resource_type}**: {leak.leak_amount:.0f} leaked")
+            lines.append(f"{i}. {severity_emoji} **{leak.resource_type}**: {leak.leak_amount:.0f}")
+            lines.append(f"   - **Observation:** {leak.observation}")
+            lines.append(f"   - **Next Action:** {leak.next_action}")
         lines.append("")
 
     return "\n".join(lines)

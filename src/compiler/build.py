@@ -11,15 +11,9 @@ from pathlib import Path
 
 import click
 
-from analyzer.report import (
-    Leak,
-    MatchHeader,
-    ReplayMetrics,
-    ResourceFloat,
-    TCCadence,
-    UptimeMetric,
-    render_coaching_card,
-)
+from analyzer.metrics import extract_coaching_metrics
+from analyzer.parser import MatchTimeline, load_replay
+from analyzer.report import render_coaching_card
 from compiler.allocator import IDAllocator
 from compiler.emitter import PerEmitter, PerLinter
 from compiler.ir import DefConst, Script
@@ -180,8 +174,18 @@ def analyze(replay_path: str, player: str | None, output: str | None) -> None:
     REPLAY_PATH is the path to the .aoe2record file to analyze.
     """
     try:
-        metrics = parse_replay(replay_path, player)
-        card = render_coaching_card(metrics)
+        timeline = load_replay(Path(replay_path))
+        
+        # Resolve player by name or integer ID, defaulting to first player
+        player_id = _resolve_player_id(timeline, player)
+        player_summary = timeline.get_player(player_id)
+        
+        if player_summary is None:
+            click.echo(f"Error: Player not found in replay", err=True)
+            sys.exit(1)
+
+        metrics = extract_coaching_metrics(timeline, player_id)
+        card = render_coaching_card(metrics, timeline, player_summary)
 
         if output:
             output_path = Path(output)
@@ -196,54 +200,41 @@ def analyze(replay_path: str, player: str | None, output: str | None) -> None:
         sys.exit(1)
 
 
-def parse_replay(replay_path: str, player_name: str | None) -> ReplayMetrics:
-    """Parse a replay file and extract metrics.
+def _resolve_player_id(timeline: MatchTimeline, player: str | None) -> int:
+    """Resolve player ID from name or integer ID.
 
     Args:
-        replay_path: Path to the .aoe2record file.
-        player_name: Player name to analyze (optional).
+        timeline: The match timeline
+        player: Player name or integer ID string (optional)
 
     Returns:
-        ReplayMetrics containing all extracted data.
+        The resolved player ID
 
-    Note:
-        This is a placeholder implementation. Full replay parsing will be
-        implemented in the Replay Analyzer module (M6).
+    Raises:
+        ValueError: If player cannot be resolved
     """
-    # Placeholder: Return sample metrics for testing
-    # In production, this will parse the actual .aoe2record file
-    return ReplayMetrics(
-        header=MatchHeader(
-            player_name=player_name or "Player 1",
-            opponent_name="Opponent",
-            map_name="Unknown",
-            game_mode="1v1",
-            duration_seconds=900,
-            result="victory",
-        ),
-        uptime_metrics=[
-            UptimeMetric(unit_type="Villager", uptime_percent=85.0, benchmark_percent=80.0),
-            UptimeMetric(unit_type="Archer", uptime_percent=70.0, benchmark_percent=75.0),
-        ],
-        tc_cadence=TCCadence(
-            tc_count=4,
-            avg_build_time_seconds=120.0,
-            benchmark_build_time_seconds=100.0,
-            efficiency_percent=83.3,
-        ),
-        resource_float=ResourceFloat(
-            food_avg=500.0,
-            wood_avg=300.0,
-            gold_avg=200.0,
-            stone_avg=100.0,
-            storage_limits={"food": 1000, "wood": 1000, "gold": 1000, "stone": 1000},
-        ),
-        leaks=[
-            Leak(resource_type="Wood", leak_amount=500.0, severity="critical"),
-            Leak(resource_type="Gold", leak_amount=200.0, severity="warning"),
-            Leak(resource_type="Food", leak_amount=100.0, severity="info"),
-        ],
-    )
+    if player is None:
+        # Default to first player
+        if not timeline.players:
+            raise ValueError("No players found in replay")
+        return timeline.players[0].player_id
+
+    # Try to parse as integer ID
+    try:
+        player_id = int(player)
+        # Verify player exists
+        if timeline.get_player(player_id) is None:
+            raise ValueError(f"Player ID {player_id} not found in replay")
+        return player_id
+    except ValueError:
+        pass
+
+    # Try to match by name
+    for p in timeline.players:
+        if p.player_name == player:
+            return p.player_id
+
+    raise ValueError(f"Player '{player}' not found in replay")
 
 
 def compile_profile(config: MetisConfig, profile_name: str) -> Script:

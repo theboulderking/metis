@@ -501,3 +501,257 @@ class TestCLIIntegration:
         # Verify files were deployed to override directory
         assert (deploy_dir / "coach_adult.per").exists()
         assert (deploy_dir / "coach_adult.ai").exists()
+
+
+class TestAnalyzeCLIIntegration:
+    """E2E tests for the analyze CLI command with real replay parsing."""
+
+    def test_analyze_command_exists(self) -> None:
+        """Test that the analyze command is registered."""
+        from compiler.build import cli
+
+        assert hasattr(cli, "commands")
+        assert "analyze" in cli.commands
+
+    def test_analyze_command_help(self) -> None:
+        """Test that analyze command has help text."""
+        from click.testing import CliRunner
+        from compiler.build import cli
+
+        runner = CliRunner()
+        result = runner.invoke(cli, ["analyze", "--help"])
+
+        assert result.exit_code == 0
+        assert "Analyze a replay file" in result.output
+        assert "--player" in result.output
+        assert "--output" in result.output
+
+    def test_analyze_with_json_replay(self, tmp_path: Path) -> None:
+        """Test that analyze command works with a deterministic JSON replay fixture."""
+        import json
+        from click.testing import CliRunner
+        from compiler.build import cli
+
+        # Create a deterministic JSON replay fixture
+        replay_data = {
+            "duration_seconds": 900.0,
+            "players": [
+                {
+                    "player_id": 0,
+                    "player_name": "TestPlayer",
+                    "civilization": "britons",
+                    "color": "red",
+                    "score": 100,
+                    "won": True,
+                },
+                {
+                    "player_id": 1,
+                    "player_name": "Opponent",
+                    "civilization": "franks",
+                    "color": "blue",
+                    "score": 50,
+                    "won": False,
+                },
+            ],
+            "age_events": [
+                {
+                    "timestamp": 120.0,
+                    "player_id": 0,
+                    "target_age": "feudal_age",
+                    "event_type": "age_research",
+                },
+                {
+                    "timestamp": 180.0,
+                    "player_id": 0,
+                    "target_age": "feudal_age",
+                    "event_type": "age_arrival",
+                },
+                {
+                    "timestamp": 600.0,
+                    "player_id": 0,
+                    "target_age": "castle_age",
+                    "event_type": "age_research",
+                },
+                {
+                    "timestamp": 720.0,
+                    "player_id": 0,
+                    "target_age": "castle_age",
+                    "event_type": "age_arrival",
+                },
+            ],
+            "queue_commands": [
+                {
+                    "timestamp": t,
+                    "player_id": 0,
+                    "building_id": 1,
+                    "unit_type": "villager",
+                }
+                for t in [60.0, 90.0, 120.0, 150.0, 200.0, 250.0, 300.0, 400.0, 500.0, 600.0]
+            ],
+            "resource_samples": [
+                {
+                    "timestamp": 200.0,
+                    "player_id": 0,
+                    "resource_type": "food",
+                    "amount": 600.0,
+                },
+                {
+                    "timestamp": 300.0,
+                    "player_id": 0,
+                    "resource_type": "food",
+                    "amount": 400.0,
+                },
+                {
+                    "timestamp": 500.0,
+                    "player_id": 0,
+                    "resource_type": "wood",
+                    "amount": 700.0,
+                },
+                {
+                    "timestamp": 600.0,
+                    "player_id": 0,
+                    "resource_type": "wood",
+                    "amount": 300.0,
+                },
+            ],
+        }
+
+        replay_file = tmp_path / "test_replay.json"
+        replay_file.write_text(json.dumps(replay_data))
+
+        runner = CliRunner()
+        result = runner.invoke(cli, ["analyze", str(replay_file)])
+
+        assert result.exit_code == 0
+        # Verify real parsed metrics appear in the rendered Markdown coaching card
+        assert "# Coaching Card: TestPlayer" in result.output
+        assert "**Civilization:** britons" in result.output
+        assert "**Duration:** 15m" in result.output
+        assert "**Result:** victory" in result.output
+        assert "## Age Timings vs. Benchmarks" in result.output
+        assert "Feudal Age" in result.output
+        assert "Castle Age" in result.output
+        assert "## Town Center Cadence" in result.output
+        assert "**Villager Queue Count:** 10" in result.output
+        assert "## Resource Float Spikes" in result.output
+        assert "Food" in result.output
+        assert "Wood" in result.output
+        assert "## Top 2 Leaks" in result.output
+
+    def test_analyze_with_player_name(self, tmp_path: Path) -> None:
+        """Test that analyze command resolves player by name."""
+        import json
+        from click.testing import CliRunner
+        from compiler.build import cli
+
+        replay_data = {
+            "duration_seconds": 600.0,
+            "players": [
+                {
+                    "player_id": 0,
+                    "player_name": "PlayerOne",
+                    "civilization": "britons",
+                    "color": "red",
+                    "score": 100,
+                    "won": True,
+                },
+                {
+                    "player_id": 1,
+                    "player_name": "PlayerTwo",
+                    "civilization": "franks",
+                    "color": "blue",
+                    "score": 50,
+                    "won": False,
+                },
+            ],
+            "age_events": [],
+            "queue_commands": [],
+            "resource_samples": [],
+        }
+
+        replay_file = tmp_path / "test_replay.json"
+        replay_file.write_text(json.dumps(replay_data))
+
+        runner = CliRunner()
+        result = runner.invoke(cli, ["analyze", str(replay_file), "--player", "PlayerTwo"])
+
+        assert result.exit_code == 0
+        assert "# Coaching Card: PlayerTwo" in result.output
+
+    def test_analyze_with_player_id(self, tmp_path: Path) -> None:
+        """Test that analyze command resolves player by integer ID."""
+        import json
+        from click.testing import CliRunner
+        from compiler.build import cli
+
+        replay_data = {
+            "duration_seconds": 600.0,
+            "players": [
+                {
+                    "player_id": 0,
+                    "player_name": "PlayerOne",
+                    "civilization": "britons",
+                    "color": "red",
+                    "score": 100,
+                    "won": True,
+                },
+                {
+                    "player_id": 1,
+                    "player_name": "PlayerTwo",
+                    "civilization": "franks",
+                    "color": "blue",
+                    "score": 50,
+                    "won": False,
+                },
+            ],
+            "age_events": [],
+            "queue_commands": [],
+            "resource_samples": [],
+        }
+
+        replay_file = tmp_path / "test_replay.json"
+        replay_file.write_text(json.dumps(replay_data))
+
+        runner = CliRunner()
+        result = runner.invoke(cli, ["analyze", str(replay_file), "--player", "1"])
+
+        assert result.exit_code == 0
+        assert "# Coaching Card: PlayerTwo" in result.output
+
+    def test_analyze_with_output_file(self, tmp_path: Path) -> None:
+        """Test that analyze command writes to output file."""
+        import json
+        from click.testing import CliRunner
+        from compiler.build import cli
+
+        replay_data = {
+            "duration_seconds": 600.0,
+            "players": [
+                {
+                    "player_id": 0,
+                    "player_name": "TestPlayer",
+                    "civilization": "britons",
+                    "color": "red",
+                    "score": 100,
+                    "won": True,
+                },
+            ],
+            "age_events": [],
+            "queue_commands": [],
+            "resource_samples": [],
+        }
+
+        replay_file = tmp_path / "test_replay.json"
+        replay_file.write_text(json.dumps(replay_data))
+        output_file = tmp_path / "coaching_card.md"
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli, ["analyze", str(replay_file), "--output", str(output_file)]
+        )
+
+        assert result.exit_code == 0
+        assert "Coaching card written to:" in result.output
+        assert output_file.exists()
+        content = output_file.read_text()
+        assert "# Coaching Card: TestPlayer" in content

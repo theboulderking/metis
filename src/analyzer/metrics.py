@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from analyzer.parser import MatchTimeline
+
 
 class Age(Enum):
     """Age of Empires II ages."""
@@ -17,50 +19,6 @@ class Age(Enum):
     FEUDAL = "feudal_age"
     CASTLE = "castle_age"
     IMPERIAL = "imperial_age"
-
-
-class EventType(Enum):
-    """Types of events in a match timeline."""
-
-    AGE_RESEARCH = "age_research"
-    AGE_ARRIVAL = "age_arrival"
-    VILLAGER_QUEUE = "villager_queue"
-    VILLAGER_COMPLETE = "villager_complete"
-    RESOURCE_CHANGE = "resource_change"
-    BUILD_START = "build_start"
-    BUILD_COMPLETE = "build_complete"
-    RESEARCH_START = "research_start"
-    RESEARCH_COMPLETE = "research_complete"
-
-
-@dataclass(frozen=True)
-class TimelineEvent:
-    """A single event in the match timeline."""
-
-    timestamp: float  # seconds since game start
-    event_type: EventType
-    player_id: int
-    data: dict[str, Any] = field(default_factory=dict)
-
-
-@dataclass
-class MatchTimeline:
-    """Complete match timeline with all events."""
-
-    events: list[TimelineEvent] = field(default_factory=list)
-    duration_seconds: float = 0.0
-
-    def add_event(self, event: TimelineEvent) -> None:
-        """Add an event to the timeline."""
-        self.events.append(event)
-
-    def get_events_for_player(self, player_id: int) -> list[TimelineEvent]:
-        """Get all events for a specific player."""
-        return [e for e in self.events if e.player_id == player_id]
-
-    def get_events_by_type(self, event_type: EventType) -> list[TimelineEvent]:
-        """Get all events of a specific type."""
-        return [e for e in self.events if e.event_type == event_type]
 
 
 @dataclass
@@ -148,16 +106,16 @@ def extract_age_timings(
     player_events = timeline.get_events_for_player(player_id)
     timings: list[AgeTiming] = []
 
-    # Find age research and arrival events
+    # Find age research and arrival events from the new model
     research_events = {
-        e.data.get("target_age"): e
-        for e in player_events
-        if e.event_type == EventType.AGE_RESEARCH
+        e.target_age: e
+        for e in player_events["age_events"]
+        if e.event_type == "age_research"
     }
     arrival_events = {
-        e.data.get("age"): e
-        for e in player_events
-        if e.event_type == EventType.AGE_ARRIVAL
+        e.target_age: e
+        for e in player_events["age_events"]
+        if e.event_type == "age_arrival"
     }
 
     for age in [Age.FEUDAL, Age.CASTLE, Age.IMPERIAL]:
@@ -217,25 +175,22 @@ def extract_tc_cadence(
     # Filter to first 15 minutes if requested
     if first_15_minutes:
         cutoff = 900.0  # 15 minutes in seconds
-        player_events = [e for e in player_events if e.timestamp <= cutoff]
+        queue_commands = [e for e in player_events["queue_commands"] if e.timestamp <= cutoff]
+    else:
+        queue_commands = player_events["queue_commands"]
 
-    # Get villager queue events
-    queue_events = [
-        e for e in player_events if e.event_type == EventType.VILLAGER_QUEUE
-    ]
-
-    if not queue_events:
+    if not queue_commands:
         return None
 
     # Sort by timestamp
-    queue_events.sort(key=lambda e: e.timestamp)
+    queue_commands.sort(key=lambda e: e.timestamp)
 
-    tc_count = len(queue_events)
+    tc_count = len(queue_commands)
     gaps: list[float] = []
 
     # Calculate gaps between consecutive queue events
-    for i in range(1, len(queue_events)):
-        gap = queue_events[i].timestamp - queue_events[i - 1].timestamp
+    for i in range(1, len(queue_commands)):
+        gap = queue_commands[i].timestamp - queue_commands[i - 1].timestamp
         gaps.append(gap)
 
     if not gaps:
@@ -299,13 +254,12 @@ def extract_resource_float_spikes(
         "stone": [],
     }
 
-    # Collect resource change events
-    for event in player_events:
-        if event.event_type == EventType.RESOURCE_CHANGE:
-            resource = event.data.get("resource")
-            amount = event.data.get("amount", 0.0)
-            if resource in resource_levels:
-                resource_levels[resource].append((event.timestamp, amount))
+    # Collect resource samples from the new model
+    for sample in player_events["resource_samples"]:
+        resource = sample.resource_type
+        amount = sample.amount
+        if resource in resource_levels:
+            resource_levels[resource].append((sample.timestamp, amount))
 
     # Detect spikes for each resource
     for resource, levels in resource_levels.items():
@@ -379,18 +333,9 @@ def _check_for_matching_spend(
     Returns:
         True if matching spend was found
     """
-    player_events = timeline.get_events_for_player(player_id)
-
-    for event in player_events:
-        if event.timestamp < start_time or event.timestamp > end_time:
-            continue
-
-        # Check for build or research events that consume the resource
-        if event.event_type in (EventType.BUILD_START, EventType.RESEARCH_START):
-            cost = event.data.get("cost", {})
-            if cost.get(resource, 0) > 0:
-                return True
-
+    # Note: The new parser model doesn't include build/research events with costs.
+    # For now, we return False to indicate no matching spend was detected.
+    # This can be enhanced when the parser includes build/research event data.
     return False
 
 
