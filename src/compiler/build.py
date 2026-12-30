@@ -11,6 +11,15 @@ from pathlib import Path
 
 import click
 
+from analyzer.report import (
+    Leak,
+    MatchHeader,
+    ReplayMetrics,
+    ResourceFloat,
+    TCCadence,
+    UptimeMetric,
+    render_coaching_card,
+)
 from compiler.allocator import IDAllocator
 from compiler.emitter import PerEmitter, PerLinter
 from compiler.ir import DefConst, Script
@@ -149,6 +158,92 @@ def build(
         except Exception as e:
             click.echo(f"Error deploying: {e}", err=True)
             sys.exit(1)
+
+
+@cli.command()
+@click.argument("replay_path", type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--player",
+    type=str,
+    default=None,
+    help="Player name to analyze (defaults to player 1)",
+)
+@click.option(
+    "--output",
+    type=click.Path(dir_okay=False),
+    default=None,
+    help="Output file path for coaching card (defaults to stdout)",
+)
+def analyze(replay_path: str, player: str | None, output: str | None) -> None:
+    """Analyze a replay file and generate a coaching card.
+
+    REPLAY_PATH is the path to the .aoe2record file to analyze.
+    """
+    try:
+        metrics = parse_replay(replay_path, player)
+        card = render_coaching_card(metrics)
+
+        if output:
+            output_path = Path(output)
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(card, encoding="utf-8")
+            click.echo(f"Coaching card written to: {output_path}")
+        else:
+            click.echo(card)
+
+    except Exception as e:
+        click.echo(f"Error analyzing replay: {e}", err=True)
+        sys.exit(1)
+
+
+def parse_replay(replay_path: str, player_name: str | None) -> ReplayMetrics:
+    """Parse a replay file and extract metrics.
+
+    Args:
+        replay_path: Path to the .aoe2record file.
+        player_name: Player name to analyze (optional).
+
+    Returns:
+        ReplayMetrics containing all extracted data.
+
+    Note:
+        This is a placeholder implementation. Full replay parsing will be
+        implemented in the Replay Analyzer module (M6).
+    """
+    # Placeholder: Return sample metrics for testing
+    # In production, this will parse the actual .aoe2record file
+    return ReplayMetrics(
+        header=MatchHeader(
+            player_name=player_name or "Player 1",
+            opponent_name="Opponent",
+            map_name="Unknown",
+            game_mode="1v1",
+            duration_seconds=900,
+            result="victory",
+        ),
+        uptime_metrics=[
+            UptimeMetric(unit_type="Villager", uptime_percent=85.0, benchmark_percent=80.0),
+            UptimeMetric(unit_type="Archer", uptime_percent=70.0, benchmark_percent=75.0),
+        ],
+        tc_cadence=TCCadence(
+            tc_count=4,
+            avg_build_time_seconds=120.0,
+            benchmark_build_time_seconds=100.0,
+            efficiency_percent=83.3,
+        ),
+        resource_float=ResourceFloat(
+            food_avg=500.0,
+            wood_avg=300.0,
+            gold_avg=200.0,
+            stone_avg=100.0,
+            storage_limits={"food": 1000, "wood": 1000, "gold": 1000, "stone": 1000},
+        ),
+        leaks=[
+            Leak(resource_type="Wood", leak_amount=500.0, severity="critical"),
+            Leak(resource_type="Gold", leak_amount=200.0, severity="warning"),
+            Leak(resource_type="Food", leak_amount=100.0, severity="info"),
+        ],
+    )
 
 
 def compile_profile(config: MetisConfig, profile_name: str) -> Script:
