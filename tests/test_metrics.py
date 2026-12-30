@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 from analyzer.metrics import (
     Age,
     AgeTiming,
+    DEFAULT_AGE_BENCHMARKS,
     TCCadenceMetrics,
     extract_age_timings,
     extract_coaching_metrics,
@@ -48,27 +49,27 @@ def sample_timeline() -> MatchTimeline:
             )
         ],
         age_events=[
-            # Player 0 events
+            # Player 0 events - using realistic AoE2: DE timings
             AgeEvent(
-                timestamp=120.0,
+                timestamp=480.0,
                 player_id=0,
                 target_age="feudal_age",
                 event_type="age_research",
             ),
             AgeEvent(
-                timestamp=180.0,
+                timestamp=610.0,
                 player_id=0,
                 target_age="feudal_age",
                 event_type="age_arrival",
             ),
             AgeEvent(
-                timestamp=600.0,
+                timestamp=900.0,
                 player_id=0,
                 target_age="castle_age",
                 event_type="age_research",
             ),
             AgeEvent(
-                timestamp=720.0,
+                timestamp=1060.0,
                 player_id=0,
                 target_age="castle_age",
                 event_type="age_arrival",
@@ -129,30 +130,36 @@ def sample_timeline() -> MatchTimeline:
 class TestExtractAgeTimings:
     """Tests for extract_age_timings function."""
 
+    def test_default_age_benchmarks_values(self) -> None:
+        """Test that DEFAULT_AGE_BENCHMARKS has realistic AoE2: DE values."""
+        assert DEFAULT_AGE_BENCHMARKS[Age.FEUDAL] == (480.0, 610.0)
+        assert DEFAULT_AGE_BENCHMARKS[Age.CASTLE] == (900.0, 1060.0)
+        assert DEFAULT_AGE_BENCHMARKS[Age.IMPERIAL] == (1680.0, 1870.0)
+
     def test_extracts_feudal_timing(self, sample_timeline: MatchTimeline) -> None:
         """Test that feudal age timing is extracted correctly."""
         timings = extract_age_timings(sample_timeline, player_id=0)
 
         feudal = next(t for t in timings if t.age == Age.FEUDAL)
-        assert feudal.click_time == 120.0
-        assert feudal.arrival_time == 180.0
-        assert feudal.delta_seconds == 60.0
+        assert feudal.click_time == 480.0
+        assert feudal.arrival_time == 610.0
+        assert feudal.delta_seconds == 130.0
 
     def test_extracts_castle_timing(self, sample_timeline: MatchTimeline) -> None:
         """Test that castle age timing is extracted correctly."""
         timings = extract_age_timings(sample_timeline, player_id=0)
 
         castle = next(t for t in timings if t.age == Age.CASTLE)
-        assert castle.click_time == 600.0
-        assert castle.arrival_time == 720.0
-        assert castle.delta_seconds == 120.0
+        assert castle.click_time == 900.0
+        assert castle.arrival_time == 1060.0
+        assert castle.delta_seconds == 160.0
 
     def test_calculates_benchmark_deltas(self, sample_timeline: MatchTimeline) -> None:
         """Test that benchmark deltas are calculated correctly."""
         timings = extract_age_timings(sample_timeline, player_id=0)
 
         feudal = next(t for t in timings if t.age == Age.FEUDAL)
-        # Default benchmark: click at 120, arrive at 180
+        # Default benchmark: click at 480, arrive at 610
         assert feudal.delta_vs_benchmark_click == 0.0
         assert feudal.delta_vs_benchmark_arrival == 0.0
 
@@ -180,15 +187,15 @@ class TestExtractAgeTimings:
     def test_custom_benchmarks(self, sample_timeline: MatchTimeline) -> None:
         """Test that custom benchmarks are used when provided."""
         benchmarks = {
-            Age.FEUDAL: (100.0, 150.0),
-            Age.CASTLE: (500.0, 600.0),
-            Age.IMPERIAL: (1000.0, 1100.0),
+            Age.FEUDAL: (400.0, 500.0),
+            Age.CASTLE: (800.0, 900.0),
+            Age.IMPERIAL: (1500.0, 1600.0),
         }
         timings = extract_age_timings(sample_timeline, player_id=0, benchmarks=benchmarks)
 
         feudal = next(t for t in timings if t.age == Age.FEUDAL)
-        assert feudal.delta_vs_benchmark_click == 20.0  # 120 - 100
-        assert feudal.delta_vs_benchmark_arrival == 30.0  # 180 - 150
+        assert feudal.delta_vs_benchmark_click == 80.0  # 480 - 400
+        assert feudal.delta_vs_benchmark_arrival == 110.0  # 610 - 500
 
 
 class TestExtractTCCadence:

@@ -20,6 +20,14 @@ class Age(Enum):
     IMPERIAL = "imperial_age"
 
 
+# Realistic AoE2: DE standard age timing benchmarks (click_time, arrival_time)
+DEFAULT_AGE_BENCHMARKS: dict[Age, tuple[float, float]] = {
+    Age.FEUDAL: (480.0, 610.0),   # 8:00 click, 10:10 arrival; 130s research
+    Age.CASTLE: (900.0, 1060.0),  # 15:00 click, 17:40 arrival; 160s research
+    Age.IMPERIAL: (1680.0, 1870.0),  # 28:00 click, 31:10 arrival; 190s research
+}
+
+
 @dataclass
 class AgeTiming:
     """Age transition timing metrics."""
@@ -96,11 +104,7 @@ def extract_age_timings(
         List of AgeTiming objects for each age transition
     """
     if benchmarks is None:
-        benchmarks = {
-            Age.FEUDAL: (120.0, 180.0),  # Click at 2min, arrive at 3min
-            Age.CASTLE: (600.0, 720.0),  # Click at 10min, arrive at 12min
-            Age.IMPERIAL: (1200.0, 1320.0),  # Click at 20min, arrive at 22min
-        }
+        benchmarks = DEFAULT_AGE_BENCHMARKS
 
     player_events = timeline.get_events_for_player(player_id)
     timings: list[AgeTiming] = []
