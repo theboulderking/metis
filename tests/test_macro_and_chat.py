@@ -9,12 +9,16 @@ Tests cover:
 - Dynamic gatherer percentage shifts
 - Players-score-driven adaptive caps
 - Milestone-gated chat cues
+- Compile-time rule generation (emit_macro_rules, emit_chat_rules)
 """
 
 import pytest
 
-from modules.chat_bus import ChatBus, ChatCue, MilestoneType
-from modules.macro import GameState, MacroKernel
+from compiler.allocator import IDAllocator
+from compiler.emitter import PerEmitter
+from compiler.ir import DefRule, Script
+from modules.chat_bus import ChatBus, ChatCue, MilestoneType, emit_chat_rules
+from modules.macro import GameState, MacroKernel, emit_macro_rules
 from modules.schemas import (
     Age,
     CoreMacroConfig,
@@ -421,6 +425,215 @@ class TestIntegration:
 
         # Should queue more villagers at high score
         assert kernel.should_queue_villager(state_high) is True
+
+
+# =============================================================================
+# Compile-Time Rule Generator Tests
+# =============================================================================
+
+
+class TestEmitMacroRules:
+    """Tests for compile-time macro rule generation."""
+
+    def setup_method(self) -> None:
+        """Set up test fixtures."""
+        self.config = CoreMacroConfig()
+        self.allocator = IDAllocator()
+
+    def test_emit_macro_rules_returns_list(self) -> None:
+        """emit_macro_rules should return a list of DefRule."""
+        rules = emit_macro_rules(self.config, self.allocator)
+        assert isinstance(rules, list)
+        assert len(rules) > 0
+        assert all(isinstance(r, DefRule) for r in rules)
+
+    def test_emit_macro_rules_contains_gatherer_percentages(self) -> None:
+        """Should emit rules for set-strategic-number sn-*-gatherer-percentage."""
+        rules = emit_macro_rules(self.config, self.allocator)
+        rule_names = [r.name for r in rules]
+        assert "gatherer_pct_dark" in rule_names
+        assert "gatherer_pct_feudal" in rule_names
+        assert "gatherer_pct_castle" in rule_names
+        assert "gatherer_pct_imperial" in rule_names
+
+    def test_emit_macro_rules_contains_villager_training(self) -> None:
+        """Should emit villager training rules with can-train and unit-type-count-total."""
+        rules = emit_macro_rules(self.config, self.allocator)
+        villager_rules = [r for r in rules if r.name == "train_villager"]
+        assert len(villager_rules) == 1
+        rule = villager_rules[0]
+        # Check conditions contain can-train and unit-type-count-total
+        cond_names = [c.name for c in rule.conditions]
+        assert "can-train" in cond_names
+        assert "unit-type-count-total" in cond_names
+
+    def test_emit_macro_rules_contains_house_headroom(self) -> None:
+        """Should emit house headroom rules with housing-headroom and can-build."""
+        rules = emit_macro_rules(self.config, self.allocator)
+        house_rules = [r for r in rules if r.name == "build_house"]
+        assert len(house_rules) == 1
+        rule = house_rules[0]
+        cond_names = [c.name for c in rule.conditions]
+        assert "housing-headroom" in cond_names
+        assert "can-build" in cond_names
+
+    def test_emit_macro_rules_contains_resource_camps(self) -> None:
+        """Should emit rules for lumber-camp, mill, and mining-camp."""
+        rules = emit_macro_rules(self.config, self.allocator)
+        rule_names = [r.name for r in rules]
+        assert "build_lumber_camp" in rule_names
+        assert "build_mill" in rule_names
+        assert "build_mining_camp" in rule_names
+
+    def test_emit_macro_rules_contains_age_up(self) -> None:
+        """Should emit age-up rules with can-research and research."""
+        rules = emit_macro_rules(self.config, self.allocator)
+        age_rules = [r for r in rules if r.name == "research_feudal_age"]
+        assert len(age_rules) == 1
+        rule = age_rules[0]
+        cond_names = [c.name for c in rule.conditions]
+        assert "can-research" in cond_names
+
+    def test_emit_macro_rules_passes_per_linter(self) -> None:
+        """All emitted macro rules should pass PerLinter."""
+        rules = emit_macro_rules(self.config, self.allocator)
+        script = Script(name="test_macro", rules=tuple(rules))
+        emitter = PerEmitter()
+        lint_result = emitter.lint(script)
+        assert lint_result.valid, f"Lint errors: {lint_result.errors}"
+
+    def test_emit_macro_rules_contains_aoe2_tokens(self) -> None:
+        """Emitted rules should contain real AoE2: DE tokens."""
+        rules = emit_macro_rules(self.config, self.allocator)
+        all_text = " ".join(
+            f"{r.name} {c.name} {c.expression} {a.name} {' '.join(a.commands)}"
+            for r in rules
+            for c in r.conditions
+            for a in r.actions
+        )
+        # Check for canonical AoE2: DE tokens
+        assert "set-strategic-number" in all_text
+        assert "sn-food-gatherer-percentage" in all_text
+        assert "can-train" in all_text
+        assert "train" in all_text
+        assert "housing-headroom" in all_text
+        assert "can-build" in all_text
+        assert "build" in all_text
+        assert "can-research" in all_text
+        assert "research" in all_text
+        assert "lumber-camp" in all_text
+        assert "mill" in all_text
+        assert "mining-camp" in all_text
+
+
+class TestEmitChatRules:
+    """Tests for compile-time chat rule generation."""
+
+    def setup_method(self) -> None:
+        """Set up test fixtures."""
+        self.config = MetisConfig(core_macro=CoreMacroConfig())
+        self.allocator = IDAllocator()
+
+    def test_emit_chat_rules_returns_list(self) -> None:
+        """emit_chat_rules should return a list of DefRule."""
+        rules = emit_chat_rules(self.config, self.allocator)
+        assert isinstance(rules, list)
+        assert len(rules) >= 5  # Should have 5-6 rules
+        assert all(isinstance(r, DefRule) for r in rules)
+
+    def test_emit_chat_rules_contains_milestones(self) -> None:
+        """Should emit rules for all milestone types."""
+        rules = emit_chat_rules(self.config, self.allocator)
+        rule_names = [r.name for r in rules]
+        assert "chat_feudal_age_hit" in rule_names
+        assert "chat_first_wave_warning" in rule_names
+        assert "chat_idle_check" in rule_names
+        assert "chat_counter_unit_feedback" in rule_names
+        assert "chat_castle_age_hit" in rule_names
+
+    def test_emit_chat_rules_uses_goal_pattern(self) -> None:
+        """Rules should use goal <id> 0 pattern for one-shot triggering."""
+        rules = emit_chat_rules(self.config, self.allocator)
+        for rule in rules:
+            # Check that conditions include goal fact
+            cond_names = [c.name for c in rule.conditions]
+            assert "goal" in cond_names, f"Rule {rule.name} missing goal condition"
+
+    def test_emit_chat_rules_uses_disable_self(self) -> None:
+        """Rules should use disable-self to ensure one-shot behavior."""
+        rules = emit_chat_rules(self.config, self.allocator)
+        for rule in rules:
+            action_names = [a.name for a in rule.actions]
+            assert "disable-self" in action_names, f"Rule {rule.name} missing disable-self"
+
+    def test_emit_chat_rules_uses_set_goal(self) -> None:
+        """Rules should use set-goal to mark milestone as emitted."""
+        rules = emit_chat_rules(self.config, self.allocator)
+        for rule in rules:
+            action_names = [a.name for a in rule.actions]
+            assert "set-goal" in action_names, f"Rule {rule.name} missing set-goal"
+
+    def test_emit_chat_rules_uses_chat_to_all(self) -> None:
+        """Rules should use chat-to-all for messaging."""
+        rules = emit_chat_rules(self.config, self.allocator)
+        for rule in rules:
+            action_names = [a.name for a in rule.actions]
+            assert "chat-to-all" in action_names, f"Rule {rule.name} missing chat-to-all"
+
+    def test_emit_chat_rules_kids_personality(self) -> None:
+        """Should use kid-friendly copy for coach_kids personality."""
+        personality = PersonalityConfig(
+            name="coach_kids",
+            tone="friendly",
+        )
+        config = MetisConfig(core_macro=CoreMacroConfig(), personality=personality)
+        allocator = IDAllocator()
+        rules = emit_chat_rules(config, allocator)
+        # Check that messages contain kid-friendly language
+        feudal_rule = next(r for r in rules if r.name == "chat_feudal_age_hit")
+        chat_action = next(a for a in feudal_rule.actions if a.name == "chat-to-all")
+        msg = chat_action.commands[0]
+        assert "You reached" in msg or "You have" in msg or "Click" in msg
+
+    def test_emit_chat_rules_adult_personality(self) -> None:
+        """Should use professional copy for coach_adult personality."""
+        personality = PersonalityConfig(
+            name="coach_adult",
+            tone="professional",
+        )
+        config = MetisConfig(core_macro=CoreMacroConfig(), personality=personality)
+        allocator = IDAllocator()
+        rules = emit_chat_rules(config, allocator)
+        # Check that messages contain professional language
+        feudal_rule = next(r for r in rules if r.name == "chat_feudal_age_hit")
+        chat_action = next(a for a in feudal_rule.actions if a.name == "chat-to-all")
+        msg = chat_action.commands[0]
+        assert "achieved" in msg or "focus" in msg or "production" in msg
+
+    def test_emit_chat_rules_passes_per_linter(self) -> None:
+        """All emitted chat rules should pass PerLinter."""
+        rules = emit_chat_rules(self.config, self.allocator)
+        script = Script(name="test_chat", rules=tuple(rules))
+        emitter = PerEmitter()
+        lint_result = emitter.lint(script)
+        assert lint_result.valid, f"Lint errors: {lint_result.errors}"
+
+    def test_emit_chat_rules_contains_aoe2_tokens(self) -> None:
+        """Emitted rules should contain real AoE2: DE tokens."""
+        rules = emit_chat_rules(self.config, self.allocator)
+        all_text = " ".join(
+            f"{r.name} {c.name} {c.expression} {a.name} {' '.join(a.commands)}"
+            for r in rules
+            for c in r.conditions
+            for a in r.actions
+        )
+        # Check for canonical AoE2: DE tokens
+        assert "goal" in all_text
+        assert "set-goal" in all_text
+        assert "disable-self" in all_text
+        assert "chat-to-all" in all_text
+        assert "current-age" in all_text
+        assert "game-time" in all_text
 
 
 if __name__ == "__main__":
