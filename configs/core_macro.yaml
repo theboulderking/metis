@@ -1,0 +1,155 @@
+# Core Macro Configuration for Metis AI
+# Schema: CoreMacroConfig (Pydantic v2)
+
+# Dark Age Economy Settings
+dark_age:
+  # Initial villager count
+  initial_villagers: 5
+  # Target villager count for Dark Age
+  target_villagers: 12
+  # House headroom: minimum houses to maintain
+  house_headroom: 2
+  # Villager queue size (how many villagers to queue at once)
+  villager_queue_size: 2
+  # Resource camp placement preferences
+  resource_camps:
+    # Preferred resource types in order of priority
+    priority:
+      - wood
+      - food
+      - gold
+      - stone
+    # Minimum distance from town center (in game units)
+    min_distance_from_tc: 50
+    # Maximum distance from town center
+    max_distance_from_tc: 200
+
+# Villager Management
+villagers:
+  # Dynamic gatherer percentage shifts (sn-*-gatherer-percentage)
+  # These shift based on game state
+  gatherer_percentages:
+    # sn-1: Dark Age (early game)
+    sn1: 0.70  # 70% gatherers
+    # sn-2: Feudal Age (mid game)
+    sn2: 0.60  # 60% gatherers
+    # sn-3: Castle Age (late game)
+    sn3: 0.50  # 50% gatherers
+    # sn-4: Imperial Age (end game)
+    sn4: 0.40  # 40% gatherers
+  # Adaptive caps based on player score
+  adaptive_caps:
+    # Minimum villager cap
+    min_villager_cap: 15
+    # Maximum villager cap
+    max_villager_cap: 50
+    # Minimum army cap
+    min_army_cap: 5
+    # Maximum army cap
+    max_army_cap: 30
+    # Score thresholds for cap adjustments
+    score_thresholds:
+      # Below this score: use minimum caps
+      low: 0.3
+      # Above this score: use maximum caps
+      high: 0.7
+
+# Age Progression
+ages:
+  # Age progression triggers
+  feudal_age:
+    # Minimum food to upgrade to Feudal
+    min_food: 500
+    # Minimum wood to upgrade to Feudal
+    min_wood: 200
+  castle_age:
+    # Minimum food to upgrade to Castle
+    min_food: 1000
+    # Minimum wood to upgrade to Castle
+    min_wood: 500
+    # Minimum gold to upgrade to Castle
+    min_gold: 200
+  imperial_age:
+    # Minimum food to upgrade to Imperial
+    min_food: 1500
+    # Minimum wood to upgrade to Imperial
+    min_wood: 800
+    # Minimum gold to upgrade to Imperial
+    min_gold: 500
+
+# Military
+military:
+  # Initial military unit types
+  initial_units:
+    - militia
+  # Feudal Age military units
+  feudal_units:
+    - men_at_arms
+  # Castle Age military units
+  castle_units:
+    - longbowman
+    - knight
+  # Imperial Age military units
+  imperial_units:
+    - crossbowman
+    - paladin
+
+# Chat Bus Configuration
+chat_bus:
+  # Enable milestone-gated chat cues
+  enabled: true
+  # Milestone thresholds
+  milestones:
+    # Feudal Age hit
+    feudal_age_hit:
+      enabled: true
+      message: "Feudal Age achieved! Focus on military production."
+    # First wave warning
+    first_wave_warning:
+      enabled: true
+      message: "First wave approaching! Prepare defenses."
+      # Time before wave to warn (in seconds)
+      warning_time: 30
+    # Idle check reminder
+    idle_check:
+      enabled: true
+      message: "Idle units detected! Assign them to tasks."
+      # Time to check for idle units (in seconds)
+      check_interval: 60
+    # Counter-unit feedback
+    counter_unit_feedback:
+      enabled: true
+      # Counter-unit mappings
+      counters:
+        knight: longbowman
+        longbowman: knight
+        men_at_arms: crossbowman
+        crossbowman: men_at_arms
+        militia: men_at_arms
+        archer: knight
+
+# Resource Management
+resources:
+  # Resource storage limits
+  storage_limits:
+    food: 500
+    wood: 500
+    gold: 500
+    stone: 500
+  # Resource gathering priorities
+  gathering_priorities:
+    # Dark Age
+    dark_age:
+      - food
+      - wood
+    # Feudal Age
+    feudal_age:
+      - wood
+      - food
+      - gold
+    # Castle Age and beyond
+    castle_age:
+      - gold
+      - wood
+      - food
+      - stone

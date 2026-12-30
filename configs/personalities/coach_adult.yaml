@@ -1,0 +1,45 @@
+# Coach Personality: Adult
+# Schema: PersonalityConfig (Pydantic v2)
+
+name: coach_adult
+description: "Direct, strategic language for experienced players"
+tone: professional
+
+# Chat Bus Overrides
+chat_bus:
+  # Override milestone messages for adults
+  milestones:
+    feudal_age_hit:
+      message: "Feudal Age reached. Prioritize military production and scouting."
+    first_wave_warning:
+      message: "First wave imminent. Ensure defensive positions and unit composition."
+    idle_check:
+      message: "Idle units detected. Optimize unit utilization."
+    counter_unit_feedback:
+      message: "Counter available: {counter} counters {enemy}."
+
+# Language Settings
+language:
+  # Use technical vocabulary
+  simple_vocabulary: false
+  # Allow military jargon
+  avoid_jargon: false
+  # Use emojis sparingly
+  use_emojis: false
+
+# Coaching Style
+coaching:
+  # Moderate encouragement
+  encouragement_level: moderate
+  # Can give multiple tips
+  one_tip_at_a_time: false
+  # Direct instructions
+  use_questions: false
+  # Strategic depth
+  strategic_depth: high
+  # Focus areas
+  focus_areas:
+    - economy
+    - military
+    - scouting
+    - map_control

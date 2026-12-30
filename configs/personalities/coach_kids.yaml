@@ -1,0 +1,49 @@
+# Coach Personality: Kids
+# Schema: PersonalityConfig (Pydantic v2)
+
+name: coach_kids
+description: "Encouraging, simple language for younger players"
+tone: friendly
+
+# Chat Bus Overrides
+chat_bus:
+  # Override milestone messages for kids
+  milestones:
+    feudal_age_hit:
+      message: "Great job! You reached Feudal Age! Now let's build some cool soldiers!"
+    first_wave_warning:
+      message: "Whoa! An enemy is coming! Let's get ready to defend!"
+    idle_check:
+      message: "Hey! Some of your units are standing still. Let's give them something to do!"
+    counter_unit_feedback:
+      message: "Tip: {counter} is strong against {enemy}!"
+
+# Language Settings
+language:
+  # Use simple vocabulary
+  simple_vocabulary: true
+  # Avoid military jargon
+  avoid_jargon: true
+  # Use emojis
+  use_emojis: true
+  # Emoji mappings
+  emojis:
+    success: "🎉"
+    warning: "⚠️"
+    info: "💡"
+    military: "⚔️"
+    economy: "🏠"
+
+# Coaching Style
+coaching:
+  # Be very encouraging
+  encouragement_level: high
+  # Give one tip at a time
+  one_tip_at_a_time: true
+  # Use questions to engage
+  use_questions: true
+  # Example questions
+  questions:
+    - "What do you think we should build next?"
+    - "Can you find some more food?"
+    - "Do you see any enemies?"
