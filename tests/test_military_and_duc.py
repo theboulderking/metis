@@ -489,7 +489,7 @@ class TestEmitDUCRules:
 
     def test_emit_duc_rules_allocates_goals_and_timers(self) -> None:
         """Should allocate goals and timers from allocator."""
-        rules = emit_duc_rules(
+        emit_duc_rules(
             self.config, self.allocator, self.duc_config
         )
 
