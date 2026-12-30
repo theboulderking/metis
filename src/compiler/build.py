@@ -181,7 +181,7 @@ def analyze(replay_path: str, player: str | None, output: str | None) -> None:
         player_summary = timeline.get_player(player_id)
         
         if player_summary is None:
-            click.echo(f"Error: Player not found in replay", err=True)
+            click.echo("Error: Player not found in replay", err=True)
             sys.exit(1)
 
         metrics = extract_coaching_metrics(timeline, player_id)

@@ -15,12 +15,7 @@ from click.testing import CliRunner
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from analyzer.metrics import (
-    Age,
-    AgeTiming,
     CoachingMetrics,
-    Leak,
-    ResourceFloatSpike,
-    TCCadenceMetrics,
     extract_coaching_metrics,
 )
 from analyzer.parser import (

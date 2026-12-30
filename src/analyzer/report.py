@@ -5,7 +5,7 @@ Renders concise, 15-second-readable Markdown coaching cards from replay metrics.
 
 from __future__ import annotations
 
-from analyzer.metrics import CoachingMetrics, Leak
+from analyzer.metrics import CoachingMetrics
 from analyzer.parser import MatchTimeline, PlayerSummary
 
 

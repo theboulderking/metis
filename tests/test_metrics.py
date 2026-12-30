@@ -16,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 from analyzer.metrics import (
     Age,
     AgeTiming,
-    ResourceFloatSpike,
     TCCadenceMetrics,
     extract_age_timings,
     extract_coaching_metrics,
