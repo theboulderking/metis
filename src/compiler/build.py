@@ -168,10 +168,10 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
     # --- Constants ---
     # Gatherer percentages
     gp = config.core_macro.villagers.gatherer_percentages
-    constants.append(DefConst(name="gatherer_pct_dark", value=gp.sn1, comment="Dark Age gatherer percentage"))
-    constants.append(DefConst(name="gatherer_pct_feudal", value=gp.sn2, comment="Feudal Age gatherer percentage"))
-    constants.append(DefConst(name="gatherer_pct_castle", value=gp.sn3, comment="Castle Age gatherer percentage"))
-    constants.append(DefConst(name="gatherer_pct_imperial", value=gp.sn4, comment="Imperial Age gatherer percentage"))
+    constants.append(DefConst(name="gatherer_pct_dark", value=int(round(gp.sn1 * 100)), comment="Dark Age gatherer percentage"))
+    constants.append(DefConst(name="gatherer_pct_feudal", value=int(round(gp.sn2 * 100)), comment="Feudal Age gatherer percentage"))
+    constants.append(DefConst(name="gatherer_pct_castle", value=int(round(gp.sn3 * 100)), comment="Castle Age gatherer percentage"))
+    constants.append(DefConst(name="gatherer_pct_imperial", value=int(round(gp.sn4 * 100)), comment="Imperial Age gatherer percentage"))
 
     # Adaptive caps
     caps = config.core_macro.villagers.adaptive_caps
@@ -195,8 +195,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
     return Script(
         name=profile_name,
         constants=tuple(constants),
-        facts=(),
-        actions=(),
         rules=tuple(rules),
         metadata={
             "profile": profile_name,
