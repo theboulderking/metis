@@ -155,12 +155,12 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
     rules: list[DefRule] = []
 
     # --- Constants ---
-    # Gatherer percentages
+    # Gatherer percentages (convert float 0.7 to int 70)
     gp = config.core_macro.villagers.gatherer_percentages
-    constants.append(DefConst(name="gatherer_pct_dark", value=gp.sn1, comment="Dark Age gatherer percentage"))
-    constants.append(DefConst(name="gatherer_pct_feudal", value=gp.sn2, comment="Feudal Age gatherer percentage"))
-    constants.append(DefConst(name="gatherer_pct_castle", value=gp.sn3, comment="Castle Age gatherer percentage"))
-    constants.append(DefConst(name="gatherer_pct_imperial", value=gp.sn4, comment="Imperial Age gatherer percentage"))
+    constants.append(DefConst(name="gatherer_pct_dark", value=int(gp.sn1 * 100), comment="Dark Age gatherer percentage"))
+    constants.append(DefConst(name="gatherer_pct_feudal", value=int(gp.sn2 * 100), comment="Feudal Age gatherer percentage"))
+    constants.append(DefConst(name="gatherer_pct_castle", value=int(gp.sn3 * 100), comment="Castle Age gatherer percentage"))
+    constants.append(DefConst(name="gatherer_pct_imperial", value=int(gp.sn4 * 100), comment="Imperial Age gatherer percentage"))
 
     # Adaptive caps
     caps = config.core_macro.villagers.adaptive_caps
@@ -205,7 +205,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
             rule_type=RuleType.CONDITION,
             conditions=(facts[4],),  # house_below_headroom
             actions=(actions[0],),  # build_house
-            goal_id=allocator.goal("house_headroom"),
             comment="Build house when below headroom",
         )
     )
@@ -217,7 +216,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
             rule_type=RuleType.CONDITION,
             conditions=(facts[5],),  # villagers_below_cap
             actions=(actions[1],),  # queue_villager
-            goal_id=allocator.goal("villager_queue"),
             comment="Queue villager when below cap",
         )
     )
@@ -229,7 +227,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
             rule_type=RuleType.CONDITION,
             conditions=(facts[6],),  # army_below_cap
             actions=(actions[2],),  # queue_military
-            goal_id=allocator.goal("military_queue"),
             comment="Queue military when below cap",
         )
     )
@@ -241,7 +238,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
             rule_type=RuleType.CONDITION,
             conditions=(facts[1],),  # is_feudal_age (simplified)
             actions=(actions[3],),  # upgrade_age
-            goal_id=allocator.goal("age_upgrade"),
             comment="Upgrade age when requirements met",
         )
     )
@@ -253,7 +249,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
             rule_type=RuleType.CONDITION,
             conditions=(facts[7],),  # has_idle_units
             actions=(actions[4],),  # assign_gatherers
-            goal_id=allocator.goal("idle_assignment"),
             comment="Assign idle units to gathering",
         )
     )
@@ -266,7 +261,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
             rule_type=RuleType.EVENT,
             conditions=(facts[1],),  # is_feudal_age
             actions=(actions[5],),  # chat_feudal_hit
-            timer_id=allocator.timer("feudal_chat"),
             comment="Chat cue on Feudal Age hit",
         )
     )
@@ -278,7 +272,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
             rule_type=RuleType.EVENT,
             conditions=(facts[8],),  # wave_approaching
             actions=(actions[6],),  # chat_wave_warning
-            timer_id=allocator.timer("wave_chat"),
             comment="Chat cue on wave warning",
         )
     )
@@ -290,7 +283,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
             rule_type=RuleType.EVENT,
             conditions=(facts[7],),  # has_idle_units
             actions=(actions[7],),  # chat_idle_check
-            timer_id=allocator.timer("idle_chat"),
             comment="Chat cue on idle check",
         )
     )
@@ -302,7 +294,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
             rule_type=RuleType.EVENT,
             conditions=(facts[7],),  # has_idle_units (simplified trigger)
             actions=(actions[8],),  # chat_counter_feedback
-            timer_id=allocator.timer("counter_chat"),
             comment="Chat cue on counter feedback",
         )
     )
@@ -310,8 +301,6 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
     return Script(
         name=profile_name,
         constants=tuple(constants),
-        facts=tuple(facts),
-        actions=tuple(actions),
         rules=tuple(rules),
         metadata={
             "profile": profile_name,
