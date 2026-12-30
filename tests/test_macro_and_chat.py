@@ -641,6 +641,56 @@ class TestEmitChatRules:
         assert "current-age" in all_text
         assert "game-time" in all_text
 
+    def test_emit_chat_rules_goal_init_before_chat_rules(self) -> None:
+        """Goal initialization rules must appear before chat_* rules."""
+        rules = emit_chat_rules(self.config, self.allocator)
+        rule_names = [r.name for r in rules]
+        
+        # Find indices of init_goal_* rules and chat_* rules
+        init_indices = [i for i, name in enumerate(rule_names) if name.startswith("init_goal_")]
+        chat_indices = [i for i, name in enumerate(rule_names) if name.startswith("chat_")]
+        
+        # Should have both init and chat rules
+        assert len(init_indices) > 0, "No init_goal_* rules found"
+        assert len(chat_indices) > 0, "No chat_* rules found"
+        
+        # All init rules should come before all chat rules
+        max_init_idx = max(init_indices)
+        min_chat_idx = min(chat_indices)
+        assert max_init_idx < min_chat_idx, (
+            f"Goal init rules must come before chat rules. "
+            f"Last init at index {max_init_idx}, first chat at index {min_chat_idx}"
+        )
+
+    def test_emit_chat_rules_goal_init_uses_true_fact(self) -> None:
+        """Goal initialization rules should use Fact(name='true', expression='')."""
+        rules = emit_chat_rules(self.config, self.allocator)
+        init_rules = [r for r in rules if r.name.startswith("init_goal_")]
+        
+        for rule in init_rules:
+            # Should have exactly one condition with name='true' and empty expression
+            assert len(rule.conditions) == 1, f"Rule {rule.name} should have 1 condition"
+            fact = rule.conditions[0]
+            assert fact.name == "true", f"Rule {rule.name} should use 'true' fact"
+            assert fact.expression == "", f"Rule {rule.name} should have empty expression"
+
+    def test_emit_chat_rules_emits_correct_per_format(self) -> None:
+        """Emitted chat rules should produce correct .per format with (true) and (disable-self)."""
+        rules = emit_chat_rules(self.config, self.allocator)
+        script = Script(name="test_chat", rules=tuple(rules))
+        emitter = PerEmitter()
+        result = emitter.emit_per(script)
+        
+        # Check for (true) without duplicate or trailing space
+        assert "(true)" in result, "Should emit (true) for goal init conditions"
+        assert "(true true)" not in result, "Should not emit (true true)"
+        assert "(true )" not in result, "Should not emit (true ) with trailing space"
+        
+        # Check for (disable-self) without trailing space
+        assert "(disable-self)" in result, "Should emit (disable-self)"
+        assert "(disable-self )" not in result, "Should not emit (disable-self ) with trailing space"
+        assert "(disable-self disable-self)" not in result, "Should not emit duplicate disable-self"
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

@@ -320,13 +320,43 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
     personality = config.personality
     is_kids = personality is not None and personality.name == "coach_kids"
 
+    # --- Allocate all goal IDs first ---
+    goal_names = [
+        "feudal_age_hit",
+        "first_wave_warning",
+        "idle_check",
+        "counter_unit_feedback",
+        "castle_age_hit",
+    ]
+    goal_ids: dict[str, int] = {}
+    for goal_name in goal_names:
+        goal_ids[goal_name] = allocator.goal(goal_name)
+
+    # --- Goal initialization rules (MUST come before chat_* rules) ---
+    # AoE2: DE uninitialized goals start at -1, so we must explicitly set them to 0
+    # for the (goal <id> 0) pattern to trigger.
+    for goal_name in goal_names:
+        goal_id = goal_ids[goal_name]
+        rules.append(
+            DefRule(
+                name=f"init_goal_{goal_name}",
+                rule_type=RuleType.EVENT,
+                conditions=(Fact(name="true", expression=""),),
+                actions=(
+                    Action(name="set-goal", commands=(str(goal_id), "0")),
+                    Action(name="disable-self", commands=()),
+                ),
+                comment=f"Initialize goal {goal_name} to 0",
+            )
+        )
+
     # --- Feudal Age Hit ---
     if is_kids:
         feudal_msg = "[Observation] You reached Feudal Age! -> [Single Next Action] Train more villagers to grow your economy!"
     else:
         feudal_msg = "[Observation] Feudal Age achieved. -> [Single Next Action] Shift focus to military production and defensive structures."
 
-    feudal_goal_id = allocator.goal("feudal_age_hit")
+    feudal_goal_id = goal_ids["feudal_age_hit"]
     rules.append(
         DefRule(
             name="chat_feudal_age_hit",
@@ -350,7 +380,7 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
     else:
         wave_msg = "[Observation] First barbarian wave approaching. -> [Single Next Action] Ensure defensive structures and militia are ready."
 
-    wave_goal_id = allocator.goal("first_wave_warning")
+    wave_goal_id = goal_ids["first_wave_warning"]
     rules.append(
         DefRule(
             name="chat_first_wave_warning",
@@ -374,7 +404,7 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
     else:
         idle_msg = "[Observation] Idle units detected. -> [Single Next Action] Assign them to gathering or military production."
 
-    idle_goal_id = allocator.goal("idle_check")
+    idle_goal_id = goal_ids["idle_check"]
     rules.append(
         DefRule(
             name="chat_idle_check",
@@ -398,7 +428,7 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
     else:
         counter_msg = "[Observation] Enemy composition detected. -> [Single Next Action] Adjust military production to counter their units."
 
-    counter_goal_id = allocator.goal("counter_unit_feedback")
+    counter_goal_id = goal_ids["counter_unit_feedback"]
     rules.append(
         DefRule(
             name="chat_counter_unit_feedback",
@@ -422,7 +452,7 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
     else:
         castle_msg = "[Observation] Castle Age achieved. -> [Single Next Action] Construct castle and transition to heavy cavalry."
 
-    castle_goal_id = allocator.goal("castle_age_hit")
+    castle_goal_id = goal_ids["castle_age_hit"]
     rules.append(
         DefRule(
             name="chat_castle_age_hit",
@@ -439,30 +469,5 @@ def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule
             comment="Castle Age hit milestone chat",
         )
     )
-
-    # --- Goal initialization rules ---
-    # AoE2: DE uninitialized goals start at -1, so we must explicitly set them to 0
-    # for the (goal <id> 0) pattern to trigger.
-    goal_names = [
-        "feudal_age_hit",
-        "first_wave_warning",
-        "idle_check",
-        "counter_unit_feedback",
-        "castle_age_hit",
-    ]
-    for goal_name in goal_names:
-        goal_id = allocator.get_goal_id(goal_name)
-        rules.append(
-            DefRule(
-                name=f"init_goal_{goal_name}",
-                rule_type=RuleType.EVENT,
-                conditions=(Fact(name="true", expression="true"),),
-                actions=(
-                    Action(name="set-goal", commands=(str(goal_id), "0")),
-                    Action(name="disable-self", commands=()),
-                ),
-                comment=f"Initialize goal {goal_name} to 0",
-            )
-        )
 
     return rules

@@ -250,14 +250,16 @@ class PerEmitter:
             lines.append(f"; {rule.comment}")
         lines.append(f"; {rule.name}")
 
-        # Build conditions
+        # Build conditions - handle 0-arg facts like (true), (false)
         conditions_str = " ".join(
-            f"({fact.name} {fact.expression})" for fact in rule.conditions
+            f"({fact.name})" if not fact.expression else f"({fact.name} {fact.expression})"
+            for fact in rule.conditions
         )
 
-        # Build actions
+        # Build actions - handle 0-arg actions like (disable-self)
         actions_str = " ".join(
-            f"({action.name} {' '.join(action.commands)})".rstrip() for action in rule.actions
+            f"({action.name})" if not action.commands else f"({action.name} {' '.join(action.commands)})"
+            for action in rule.actions
         )
 
         lines.append("(defrule")
@@ -371,6 +373,24 @@ class PerLinter:
             self._errors.append("Forbidden token: goal:N is not allowed")
         if re.search(r"timer:\d+", content):
             self._errors.append("Forbidden token: timer:N is not allowed")
+
+        # Check for malformed 0-arg fact tokens like (true true) or (disable-self )
+        # These indicate duplicate tokens or trailing spaces in 0-arg facts/actions
+        malformed_0arg_pattern = re.compile(r"\((true|false|disable-self)\s+\1\)")
+        for match in malformed_0arg_pattern.finditer(content):
+            line_num = content[:match.start()].count("\n") + 1
+            self._errors.append(
+                f"Line {line_num}: malformed 0-arg token '{match.group(0)}' - "
+                f"duplicate token detected"
+            )
+        
+        # Check for trailing space before closing paren in 0-arg tokens
+        trailing_space_pattern = re.compile(r"\((true|false|disable-self) \)")
+        for match in trailing_space_pattern.finditer(content):
+            line_num = content[:match.start()].count("\n") + 1
+            self._errors.append(
+                f"Line {line_num}: trailing space in 0-arg token '{match.group(0)}'"
+            )
 
         return LintResult(
             valid=len(self._errors) == 0,

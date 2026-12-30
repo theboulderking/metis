@@ -55,8 +55,8 @@ class Fact:
     def __post_init__(self) -> None:
         if not self.name or not self.name.strip():
             raise ValueError("Fact.name must be non-empty")
-        if not self.expression or not self.expression.strip():
-            raise ValueError("Fact.expression must be non-empty")
+        # Allow empty expression for 0-arg facts like (true), (false)
+        # matching Action's disable-self allowance
 
 
 @dataclass(frozen=True)

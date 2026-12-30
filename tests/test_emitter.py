@@ -497,6 +497,147 @@ class TestEmitterIntegration:
         assert path.stat().st_size == 0
 
 
+class TestZeroArgFactAction:
+    """Tests for 0-arg fact and action emission."""
+
+    def test_emit_zero_arg_fact_true(self) -> None:
+        """0-arg fact with name='true' and expression='' should emit as (true)."""
+        emitter = PerEmitter()
+        script = Script(
+            name="TestScript",
+            rules=(
+                DefRule(
+                    name="test_rule",
+                    rule_type=RuleType.CONDITION,
+                    conditions=(
+                        Fact(name="true", expression=""),
+                    ),
+                    actions=(
+                        Action(name="disable-self", commands=()),
+                    ),
+                ),
+            ),
+        )
+        result = emitter.emit_per(script)
+        assert "(true)" in result
+        assert "(true true)" not in result
+        assert "(true )" not in result
+
+    def test_emit_zero_arg_action_disable_self(self) -> None:
+        """0-arg action with name='disable-self' should emit as (disable-self)."""
+        emitter = PerEmitter()
+        script = Script(
+            name="TestScript",
+            rules=(
+                DefRule(
+                    name="test_rule",
+                    rule_type=RuleType.CONDITION,
+                    conditions=(
+                        Fact(name="true", expression=""),
+                    ),
+                    actions=(
+                        Action(name="disable-self", commands=()),
+                    ),
+                ),
+            ),
+        )
+        result = emitter.emit_per(script)
+        assert "(disable-self)" in result
+        assert "(disable-self )" not in result
+        assert "(disable-self disable-self)" not in result
+
+    def test_emit_zero_arg_fact_false(self) -> None:
+        """0-arg fact with name='false' should emit as (false)."""
+        emitter = PerEmitter()
+        script = Script(
+            name="TestScript",
+            rules=(
+                DefRule(
+                    name="test_rule",
+                    rule_type=RuleType.CONDITION,
+                    conditions=(
+                        Fact(name="false", expression=""),
+                    ),
+                    actions=(
+                        Action(name="disable-self", commands=()),
+                    ),
+                ),
+            ),
+        )
+        result = emitter.emit_per(script)
+        assert "(false)" in result
+        assert "(false false)" not in result
+
+    def test_emit_mixed_zero_arg_and_arg_facts(self) -> None:
+        """Rules with both 0-arg and arg facts should emit correctly."""
+        emitter = PerEmitter()
+        script = Script(
+            name="TestScript",
+            rules=(
+                DefRule(
+                    name="test_rule",
+                    rule_type=RuleType.CONDITION,
+                    conditions=(
+                        Fact(name="true", expression=""),
+                        Fact(name="goal", expression="1 0"),
+                    ),
+                    actions=(
+                        Action(name="set-goal", commands=("1", "1")),
+                        Action(name="disable-self", commands=()),
+                    ),
+                ),
+            ),
+        )
+        result = emitter.emit_per(script)
+        assert "(true)" in result
+        assert "(goal 1 0)" in result
+        assert "(set-goal 1 1)" in result
+        assert "(disable-self)" in result
+
+
+class TestLinterZeroArgChecks:
+    """Tests for linter checks on malformed 0-arg tokens."""
+
+    def test_linter_rejects_true_true(self) -> None:
+        """Linter should reject (true true) malformed token."""
+        linter = PerLinter()
+        content = "(defrule\n (true true)\n =>\n (disable-self))"
+        result = linter.lint_content(content)
+        assert result.valid is False
+        assert any("malformed 0-arg token" in e for e in result.errors)
+
+    def test_linter_rejects_disable_self_disable_self(self) -> None:
+        """Linter should reject (disable-self disable-self) malformed token."""
+        linter = PerLinter()
+        content = "(defrule\n (true)\n =>\n (disable-self disable-self))"
+        result = linter.lint_content(content)
+        assert result.valid is False
+        assert any("malformed 0-arg token" in e for e in result.errors)
+
+    def test_linter_rejects_trailing_space_true(self) -> None:
+        """Linter should reject (true ) with trailing space."""
+        linter = PerLinter()
+        content = "(defrule\n (true )\n =>\n (disable-self))"
+        result = linter.lint_content(content)
+        assert result.valid is False
+        assert any("trailing space" in e for e in result.errors)
+
+    def test_linter_rejects_trailing_space_disable_self(self) -> None:
+        """Linter should reject (disable-self ) with trailing space."""
+        linter = PerLinter()
+        content = "(defrule\n (true)\n =>\n (disable-self ))"
+        result = linter.lint_content(content)
+        assert result.valid is False
+        assert any("trailing space" in e for e in result.errors)
+
+    def test_linter_accepts_valid_zero_arg(self) -> None:
+        """Linter should accept valid (true) and (disable-self)."""
+        linter = PerLinter()
+        content = "(defrule\n (true)\n =>\n (disable-self))"
+        result = linter.lint_content(content)
+        assert result.valid is True
+
+
 class TestIRValidation:
     """Tests for IR validation constraints."""
 
