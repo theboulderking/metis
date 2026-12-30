@@ -555,6 +555,9 @@ class TestEmitChatRules:
         """Rules should use goal <id> 0 pattern for one-shot triggering."""
         rules = emit_chat_rules(self.config, self.allocator)
         for rule in rules:
+            # Skip initialization rules (they use true condition, not goal)
+            if rule.name.startswith("init_goal_"):
+                continue
             # Check that conditions include goal fact
             cond_names = [c.name for c in rule.conditions]
             assert "goal" in cond_names, f"Rule {rule.name} missing goal condition"
@@ -577,6 +580,9 @@ class TestEmitChatRules:
         """Rules should use chat-to-all for messaging."""
         rules = emit_chat_rules(self.config, self.allocator)
         for rule in rules:
+            # Skip initialization rules (they don't emit chat messages)
+            if rule.name.startswith("init_goal_"):
+                continue
             action_names = [a.name for a in rule.actions]
             assert "chat-to-all" in action_names, f"Rule {rule.name} missing chat-to-all"
 

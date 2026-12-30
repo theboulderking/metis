@@ -366,56 +366,64 @@ def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[De
 
     # --- Gatherer percentage rules (set-strategic-number) ---
     # Dark Age: 70% food, 30% wood
+    food_pct_dark = int(gp.sn1 * 100)
+    wood_pct_dark = 100 - food_pct_dark
     rules.append(
         DefRule(
             name="gatherer_pct_dark",
             rule_type=RuleType.CONDITION,
             conditions=(Fact(name="current-age", expression="== dark-age"),),
             actions=(
-                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn1 * 100)))),
-                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn1 * 100)))),
+                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(food_pct_dark))),
+                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(wood_pct_dark))),
             ),
             comment="Dark Age gatherer percentages",
         )
     )
 
     # Feudal Age: 60% food, 40% wood
+    food_pct_feudal = int(gp.sn2 * 100)
+    wood_pct_feudal = 100 - food_pct_feudal
     rules.append(
         DefRule(
             name="gatherer_pct_feudal",
             rule_type=RuleType.CONDITION,
             conditions=(Fact(name="current-age", expression="== feudal-age"),),
             actions=(
-                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn2 * 100)))),
-                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn2 * 100)))),
+                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(food_pct_feudal))),
+                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(wood_pct_feudal))),
             ),
             comment="Feudal Age gatherer percentages",
         )
     )
 
     # Castle Age: 50% food, 50% wood
+    food_pct_castle = int(gp.sn3 * 100)
+    wood_pct_castle = 100 - food_pct_castle
     rules.append(
         DefRule(
             name="gatherer_pct_castle",
             rule_type=RuleType.CONDITION,
             conditions=(Fact(name="current-age", expression="== castle-age"),),
             actions=(
-                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn3 * 100)))),
-                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn3 * 100)))),
+                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(food_pct_castle))),
+                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(wood_pct_castle))),
             ),
             comment="Castle Age gatherer percentages",
         )
     )
 
     # Imperial Age: 40% food, 60% wood
+    food_pct_imperial = int(gp.sn4 * 100)
+    wood_pct_imperial = 100 - food_pct_imperial
     rules.append(
         DefRule(
             name="gatherer_pct_imperial",
             rule_type=RuleType.CONDITION,
             conditions=(Fact(name="current-age", expression="== imperial-age"),),
             actions=(
-                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn4 * 100)))),
-                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn4 * 100)))),
+                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(food_pct_imperial))),
+                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(wood_pct_imperial))),
             ),
             comment="Imperial Age gatherer percentages",
         )
