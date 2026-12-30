@@ -11,8 +11,22 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .ir import DefConst, DefRule, Script
-
+from .aoe2_spec import (
+    VALID_ACTIONS,
+    VALID_FACTS,
+    VALID_STRATEGIC_NUMBERS,
+    get_action_spec,
+    get_fact_spec,
+    is_valid_action,
+    is_valid_age,
+    is_valid_building,
+    is_valid_fact,
+    is_valid_player,
+    is_valid_resource,
+    is_valid_strategic_number,
+    is_valid_unit,
+)
+from .ir import Action, DefConst, DefRule, Fact, Script
 
 # AoE2: DE rule limits
 MAX_FACTS_PER_RULE = 16
@@ -55,8 +69,9 @@ class PerEmitter:
     Handles formatting, linting, and validation of AoE2: DE AI scripts.
     """
 
-    def __init__(self, indent: str = "  ") -> None:
+    def __init__(self, indent: str = "  ", strict: bool = False) -> None:
         self._indent = indent
+        self._strict = strict
 
     def emit_per(self, script: Script) -> str:
         """Render a .per script from Script IR.
@@ -72,6 +87,7 @@ class PerEmitter:
             SyntaxError_: If syntax validation fails.
         """
         self._lint_script(script)
+        self._validate_strict(script)
 
         lines: list[str] = []
 
@@ -219,12 +235,10 @@ class PerEmitter:
             if not stripped or stripped.startswith(";"):
                 continue
             if not stripped.startswith(("(", ")", "=>")):
-                # Allow continuation lines that start with ) or =>
-                if not stripped.startswith(")") and not stripped.startswith("=>"):
-                    raise SyntaxError_(
-                        f"Invalid syntax at line {i}: line must start with '(', ')', or '=>'",
-                        line=i,
-                    )
+                raise SyntaxError_(
+                    f"Invalid syntax at line {i}: line must start with '(', ')', or '=>'",
+                    line=i,
+                )
 
     def _emit_const(self, const: DefConst) -> list[str]:
         """Emit a defconst line."""
@@ -285,13 +299,262 @@ class PerEmitter:
             return "(" + " ".join(self._format_value(v) for v in value) + ")"
         raise LintError(f"Unsupported value type: {type(value).__name__}")
 
+    def _validate_strict(self, script: Script) -> None:
+        """Validate script against strict AoE2: DE specification.
+
+        Args:
+            script: The Script IR to validate.
+
+        Raises:
+            LintError: If strict validation fails.
+        """
+        if not self._strict:
+            return
+
+        errors: list[str] = []
+
+        for rule in script.rules:
+            # Validate conditions (facts)
+            for fact in rule.conditions:
+                errors.extend(self._validate_fact(fact))
+
+            # Validate actions
+            for action in rule.actions:
+                errors.extend(self._validate_action(action))
+
+            # Check for uninitialized goals
+            errors.extend(self._check_goal_initialization(rule))
+
+        if errors:
+            raise LintError(
+                f"Strict validation failed with {len(errors)} error(s): "
+                + "; ".join(errors)
+            )
+
+    def _validate_fact(self, fact: Fact) -> list[str]:
+        """Validate a single fact against strict AoE2: DE spec."""
+        errors: list[str] = []
+        name = fact.name
+
+        # Check if fact name is valid
+        if not is_valid_fact(name):
+            errors.append(
+                f"Unknown fact '{name}'. "
+                f"Valid facts: {', '.join(sorted(VALID_FACTS.keys()))}"
+            )
+            return errors
+
+        # Get expected arity
+        spec = get_fact_spec(name)
+        if spec is None:
+            return errors
+
+        # Parse expression to get arguments
+        args = self._parse_expression_args(fact.expression)
+
+        # Validate specific fact types BEFORE arity check for better error messages
+        if name == "goal":
+            # Check for == in goal (should be (goal <id> <int>), not (goal <id> == <int>))
+            if len(args) == 3 and args[1] == "==":
+                errors.append(
+                    "Fact 'goal' should not use ==. "
+                    "Use (goal <id> <val>) without =="
+                )
+                return errors
+
+        elif name == "players-score" and args and not is_valid_player(args[0]):
+            errors.append(
+                f"Fact 'players-score' expects a player as first argument, "
+                f"got '{args[0]}'. Use (players-score <player> <relop> <int>)"
+            )
+            return errors
+
+        # Check arity
+        if len(args) != spec.arity:
+            errors.append(
+                f"Fact '{name}' expects {spec.arity} argument(s), got {len(args)}. "
+                f"Use ({name} {' '.join(spec.arg_patterns)})"
+            )
+            return errors
+
+        elif name == "unit-type-count-total":
+            # Check that first arg is a valid unit
+            if args and not is_valid_unit(args[0]):
+                errors.append(
+                    f"Fact 'unit-type-count-total' expects a valid unit, "
+                    f"got '{args[0]}'. Use (unit-type-count-total <unit> <relop> <int>)"
+                )
+
+        elif name == "building-type-count-total":
+            # Check that first arg is a valid building
+            if args and not is_valid_building(args[0]):
+                errors.append(
+                    f"Fact 'building-type-count-total' expects a valid building, "
+                    f"got '{args[0]}'. Use (building-type-count-total <building> <relop> <int>)"
+                )
+
+        elif name == "can-train":
+            # Check that arg is a valid unit
+            if args and not is_valid_unit(args[0]):
+                errors.append(
+                    f"Fact 'can-train' expects a valid unit, got '{args[0]}'. "
+                    f"Use (can-train <unit>)"
+                )
+
+        elif name == "can-build":
+            # Check that arg is a valid building
+            if args and not is_valid_building(args[0]):
+                errors.append(
+                    f"Fact 'can-build' expects a valid building, got '{args[0]}'. "
+                    f"Use (can-build <building>)"
+                )
+
+        elif name == "can-research":
+            # Check that arg is a valid age or tech
+            if args and not is_valid_age(args[0]):
+                errors.append(
+                    f"Fact 'can-research' expects a valid age, got '{args[0]}'. "
+                    f"Use (can-research <age-or-tech>)"
+                )
+
+        elif name == "resource-found":
+            # Check that arg is a valid resource
+            if args and not is_valid_resource(args[0]):
+                errors.append(
+                    f"Fact 'resource-found' expects a valid resource, got '{args[0]}'. "
+                    f"Use (resource-found <resource>)"
+                )
+
+        elif name == "current-age" and len(args) == 2 and not is_valid_age(args[1]):
+            errors.append(
+                f"Fact 'current-age' expects a valid age, got '{args[1]}'. "
+                f"Use (current-age == <age>)"
+            )
+
+        return errors
+
+    def _validate_action(self, action: Action) -> list[str]:
+        """Validate a single action against strict AoE2: DE spec."""
+        errors: list[str] = []
+        name = action.name
+
+        # Check if action name is valid
+        if not is_valid_action(name):
+            errors.append(
+                f"Unknown action '{name}'. "
+                f"Valid actions: {', '.join(sorted(VALID_ACTIONS.keys()))}"
+            )
+            return errors
+
+        # Get expected arity
+        spec = get_action_spec(name)
+        if spec is None:
+            return errors
+
+        # Check arity
+        if len(action.commands) != spec.arity:
+            errors.append(
+                f"Action '{name}' expects {spec.arity} argument(s), got {len(action.commands)}. "
+                f"Use ({name} {' '.join(spec.arg_patterns)})"
+            )
+            return errors
+
+        # Validate specific action types
+        if name == "set-strategic-number":
+            # Check that first arg is a valid strategic number
+            if action.commands and not is_valid_strategic_number(action.commands[0]):
+                errors.append(
+                    f"Action 'set-strategic-number' expects a valid strategic number, "
+                    f"got '{action.commands[0]}'. Use (set-strategic-number <sn> <int>)"
+                )
+
+        elif name == "train":
+            # Check that arg is a valid unit
+            if action.commands and not is_valid_unit(action.commands[0]):
+                errors.append(
+                    f"Action 'train' expects a valid unit, got '{action.commands[0]}'. "
+                    f"Use (train <unit>)"
+                )
+
+        elif name == "build":
+            # Check that arg is a valid building
+            if action.commands and not is_valid_building(action.commands[0]):
+                errors.append(
+                    f"Action 'build' expects a valid building, got '{action.commands[0]}'. "
+                    f"Use (build <building>)"
+                )
+
+        elif name == "research" and action.commands and not is_valid_age(action.commands[0]):
+            errors.append(
+                f"Action 'research' expects a valid age, got '{action.commands[0]}'. "
+                f"Use (research <age-or-tech>)"
+            )
+
+        return errors
+
+    def _check_goal_initialization(self, rule: DefRule) -> list[str]:
+        """Check that goals are initialized before being tested.
+
+        Args:
+            rule: The rule to check.
+
+        Returns:
+            List of error messages.
+        """
+        errors: list[str] = []
+
+        # Find all goal tests and set-goal actions
+        goal_tests: list[tuple[str, str]] = []  # (goal_id, rule_name)
+        goal_sets: set[str] = set()
+
+        for fact in rule.conditions:
+            if fact.name == "goal":
+                args = self._parse_expression_args(fact.expression)
+                if args:
+                    goal_tests.append((args[0], rule.name))
+
+        for action in rule.actions:
+            if action.name == "set-goal" and action.commands:
+                goal_sets.add(action.commands[0])
+
+        # Check if any goal is tested but not set in this rule
+        for goal_id, rule_name in goal_tests:
+            if goal_id not in goal_sets:
+                errors.append(
+                    f"Rule '{rule_name}': goal '{goal_id}' is tested but not initialized. "
+                    f"Add (set-goal {goal_id} <init_val>) before testing."
+                )
+
+        return errors
+
+    def _parse_expression_args(self, expression: str) -> list[str]:
+        """Parse expression string into argument list.
+
+        Args:
+            expression: The expression string (e.g., "1 0" or "(test 1)").
+
+        Returns:
+            List of argument strings.
+        """
+        if not expression:
+            return []
+
+        # Remove surrounding parentheses if present
+        expr = expression.strip()
+        if expr.startswith("(") and expr.endswith(")"):
+            expr = expr[1:-1]
+
+        # Split by whitespace
+        return expr.split() if expr else []
+
 
 class PerLinter:
     """Standalone linter for .per script content."""
 
-    def __init__(self) -> None:
+    def __init__(self, strict: bool = False) -> None:
         self._errors: list[str] = []
         self._warnings: list[str] = []
+        self._strict = strict
 
     def lint_content(self, content: str) -> LintResult:
         """Lint .per script content.
@@ -392,11 +655,57 @@ class PerLinter:
                 f"Line {line_num}: trailing space in 0-arg token '{match.group(0)}'"
             )
 
+        # Run strict validation if enabled
+        self._validate_strict_content(content)
+
         return LintResult(
             valid=len(self._errors) == 0,
             errors=tuple(self._errors),
             warnings=tuple(self._warnings),
         )
+
+    def _validate_strict_content(self, content: str) -> None:
+        """Validate .per content against strict AoE2: DE specification.
+
+        Args:
+            content: The .per script content to validate.
+        """
+        if not self._strict:
+            return
+
+        # Check for invalid unit names (e.g., men_at_arms instead of man-at-arms)
+        # Look for underscore patterns that should be hyphens
+        underscore_pattern = re.compile(r"\b\w+_\w+\b")
+        for match in underscore_pattern.finditer(content):
+            token = match.group(0)
+            # Skip if it's a valid strategic number or variable name
+            if token.startswith(("sn-", "defconst")):
+                continue
+            # Check if it looks like a unit/building with underscores
+            if not any(token.startswith(prefix) for prefix in ("sn-", "defconst", "defrule")):
+                self._errors.append(
+                    f"Invalid token '{token}': use hyphens instead of underscores. "
+                    f"E.g., 'man-at-arms' instead of 'men_at_arms'"
+                )
+
+        # Check for invented strategic numbers (sn-* that are not in VALID_STRATEGIC_NUMBERS)
+        sn_pattern = re.compile(r"\bsn-[a-z-]+\b")
+        for match in sn_pattern.finditer(content):
+            sn_name = match.group(0)
+            if not is_valid_strategic_number(sn_name):
+                self._errors.append(
+                    f"Invalid strategic number '{sn_name}'. "
+                    f"Valid strategic numbers: {', '.join(sorted(VALID_STRATEGIC_NUMBERS))}"
+                )
+
+        # Check for < 0 comparisons (dead count comparisons)
+        dead_count_pattern = re.compile(r"<\s*0\b")
+        for match in dead_count_pattern.finditer(content):
+            line_num = content[:match.start()].count("\n") + 1
+            self._errors.append(
+                f"Line {line_num}: dead count comparison '< 0' is invalid. "
+                f"Counts cannot be negative."
+            )
 
     def lint_file(self, path: Path) -> LintResult:
         """Lint a .per file on disk.
