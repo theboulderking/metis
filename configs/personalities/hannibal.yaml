@@ -1,0 +1,74 @@
+# Historical General: Hannibal Barca
+# Schema: PersonalityConfig (Pydantic v2)
+# Doctrine: Aggressive cavalry/flanking pressure & early Feudal/Castle raids
+
+name: hannibal
+
+description: "Aggressive cavalry commander specializing in flanking maneuvers and early raids"
+
+tone: aggressive
+
+# Chat Bus Overrides
+chat_bus:
+  milestones:
+    feudal_age_hit:
+      message: "Feudal Age reached! Time to strike with my cavalry!"
+    first_wave_warning:
+      message: "Enemy spotted! Flanking them now!"
+    counter_unit_feedback:
+      message: "My cavalry crushes {enemy}!"
+
+# Language Settings
+language:
+  simple_vocabulary: false
+  avoid_jargon: false
+  use_emojis: false
+
+# Coaching Style
+coaching:
+  encouragement_level: high
+  one_tip_at_a_time: false
+  use_questions: false
+  strategic_depth: high
+  focus_areas:
+    - cavalry
+    - flanking
+    - early aggression
+
+# Scouting Configuration
+scouting:
+  total_number_explorers: 2
+  number_explore_groups: 2
+  percent_exploration_required: 100
+  cap_civilian_explorers: 0
+  feudal_explorers: 2
+  castle_explorers: 2
+  imperial_explorers: 2
+
+# Military Configuration
+military:
+  barracks_count: 1
+  archery_range_count: 1
+  stable_count: 2
+  siege_workshop_count: 0
+  feudal_units:
+    - men_at_arms
+    - knight
+  castle_units:
+    - knight
+    - longbowman
+  imperial_units:
+    - paladin
+    - crossbowman
+  min_army_cap: 10
+  max_army_cap: 40
+  attack_threshold: 50
+  town_size_threshold: 5
+
+# DUC Configuration
+duc:
+  attack_group_size: 8
+  target_focus_distance: 150
+  retreat_threshold: 20
+  regroup_time: 30
+  attack_timer: 20

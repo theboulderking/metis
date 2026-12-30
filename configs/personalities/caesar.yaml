@@ -1,0 +1,74 @@
+# Historical General: Julius Caesar
+# Schema: PersonalityConfig (Pydantic v2)
+# Doctrine: Disciplined infantry + siege engineering + fortified forward push
+
+name: caesar
+
+description: "Disciplined infantry commander with siege engineering and fortified forward push"
+
+tone: disciplined
+
+# Chat Bus Overrides
+chat_bus:
+  milestones:
+    feudal_age_hit:
+      message: "Feudal Age secured. Infantry formations ready."
+    first_wave_warning:
+      message: "Enemy detected. Advancing with discipline."
+    counter_unit_feedback:
+      message: "My infantry holds the line against {enemy}!"
+
+# Language Settings
+language:
+  simple_vocabulary: false
+  avoid_jargon: false
+  use_emojis: false
+
+# Coaching Style
+coaching:
+  encouragement_level: moderate
+  one_tip_at_a_time: true
+  use_questions: false
+  strategic_depth: high
+  focus_areas:
+    - infantry
+    - siege
+    - fortification
+
+# Scouting Configuration
+scouting:
+  total_number_explorers: 1
+  number_explore_groups: 1
+  percent_exploration_required: 100
+  cap_civilian_explorers: 0
+  feudal_explorers: 1
+  castle_explorers: 2
+  imperial_explorers: 2
+
+# Military Configuration
+military:
+  barracks_count: 2
+  archery_range_count: 1
+  stable_count: 1
+  siege_workshop_count: 2
+  feudal_units:
+    - men_at_arms
+  castle_units:
+    - men_at_arms
+    - longbowman
+    - knight
+  imperial_units:
+    - crossbowman
+    - paladin
+  min_army_cap: 15
+  max_army_cap: 50
+  attack_threshold: 60
+  town_size_threshold: 8
+
+# DUC Configuration
+duc:
+  attack_group_size: 10
+  target_focus_distance: 100
+  retreat_threshold: 40
+  regroup_time: 45
+  attack_timer: 25

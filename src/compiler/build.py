@@ -18,8 +18,11 @@ from compiler.allocator import IDAllocator
 from compiler.emitter import PerEmitter, PerLinter
 from compiler.ir import DefConst, Script
 from modules.chat_bus import emit_chat_rules
+from modules.duc import DUCConfig, emit_duc_rules
 from modules.macro import emit_macro_rules
+from modules.military import MilitaryConfig, emit_military_rules
 from modules.schemas import MetisConfig, load_core_macro_config, load_personality_config
+from modules.scouting import ScoutingConfig, emit_scouting_rules
 
 
 @click.group()
@@ -83,8 +86,14 @@ def build(
         click.echo(f"Error loading configuration: {e}", err=True)
         sys.exit(1)
 
-    # Create combined config
-    config = MetisConfig(core_macro=core_config, personality=personality_config)
+    # Create combined config with optional personality-specific sections
+    config = MetisConfig(
+        core_macro=core_config,
+        personality=personality_config,
+        scouting=personality_config.scouting if personality_config else None,
+        military=personality_config.military if personality_config else None,
+        duc=personality_config.duc if personality_config else None,
+    )
 
     # Compile to Script IR
     try:
@@ -273,6 +282,50 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
     # Macro economy rules (gatherer percentages, villager training, house headroom, resource camps, age-up)
     macro_rules = emit_macro_rules(config.core_macro, allocator)
     rules.extend(macro_rules)
+
+    # Scouting rules (exploration strategic numbers)
+    if config.scouting is not None:
+        scouting_dataclass = ScoutingConfig(
+            total_number_explorers=config.scouting.total_number_explorers,
+            number_explore_groups=config.scouting.number_explore_groups,
+            percent_exploration_required=config.scouting.percent_exploration_required,
+            cap_civilian_explorers=config.scouting.cap_civilian_explorers,
+            feudal_explorers=config.scouting.feudal_explorers,
+            castle_explorers=config.scouting.castle_explorers,
+            imperial_explorers=config.scouting.imperial_explorers,
+        )
+        scouting_rules = emit_scouting_rules(config, allocator, scouting_dataclass)
+        rules.extend(scouting_rules)
+
+    # Military rules (production buildings, unit training, counter-units)
+    if config.military is not None:
+        military_dataclass = MilitaryConfig(
+            barracks_count=config.military.barracks_count,
+            archery_range_count=config.military.archery_range_count,
+            stable_count=config.military.stable_count,
+            siege_workshop_count=config.military.siege_workshop_count,
+            feudal_units=tuple(config.military.feudal_units),
+            castle_units=tuple(config.military.castle_units),
+            imperial_units=tuple(config.military.imperial_units),
+            min_army_cap=config.military.min_army_cap,
+            max_army_cap=config.military.max_army_cap,
+            attack_threshold=config.military.attack_threshold,
+            town_size_threshold=config.military.town_size_threshold,
+        )
+        military_rules = emit_military_rules(config, allocator, military_dataclass)
+        rules.extend(military_rules)
+
+    # DUC rules (attack groups, target focus, retreat/regroup)
+    if config.duc is not None:
+        duc_dataclass = DUCConfig(
+            attack_group_size=config.duc.attack_group_size,
+            target_focus_distance=config.duc.target_focus_distance,
+            retreat_threshold=config.duc.retreat_threshold,
+            regroup_time=config.duc.regroup_time,
+            attack_timer=config.duc.attack_timer,
+        )
+        duc_rules = emit_duc_rules(config, allocator, duc_dataclass)
+        rules.extend(duc_rules)
 
     # Chat bus rules (milestone-gated chat cues with personality-specific copy)
     chat_rules = emit_chat_rules(config, allocator)
