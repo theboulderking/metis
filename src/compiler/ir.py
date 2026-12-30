@@ -69,7 +69,8 @@ class Action:
     def __post_init__(self) -> None:
         if not self.name or not self.name.strip():
             raise ValueError("Action.name must be non-empty")
-        if not self.commands:
+        # Allow empty commands for special actions like disable-self
+        if not self.commands and self.name != "disable-self":
             raise ValueError("Action.commands must be non-empty")
 
 

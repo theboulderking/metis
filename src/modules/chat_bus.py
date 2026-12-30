@@ -2,6 +2,8 @@
 
 Emits milestone-gated chat cues for coaching players through the game.
 Supports personality overrides for different coaching styles.
+
+Also provides compile-time rule generation for AoE2: DE .per scripts.
 """
 
 from __future__ import annotations
@@ -11,6 +13,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
+from compiler.allocator import IDAllocator
+from compiler.ir import Action, DefRule, Fact, RuleType
 from modules.macro import GameState
 from modules.schemas import MetisConfig, load_core_macro_config, load_personality_config
 
@@ -289,3 +293,156 @@ class ChatBus:
                 return emojis.get("military")
             case _:
                 return None
+
+
+def emit_chat_rules(config: MetisConfig, allocator: IDAllocator) -> list[DefRule]:
+    """Compile-time rule generator for milestone-gated chat rules.
+
+    Emits 5-6 one-shot milestone-gated rules with pattern:
+    goal <id> 0 -> chat-to-all "[Observation] -> [Single Next Action]", set-goal <id> 1, disable-self
+
+    Covers:
+    - Feudal Age hit
+    - First wave warning
+    - Idle-check reminder
+    - Counter-unit feedback
+
+    With distinct personality copy for coach_kids vs coach_adult.
+
+    Args:
+        config: Metis configuration with personality
+        allocator: ID allocator for goal/timer IDs
+
+    Returns:
+        List of DefRule objects ready for emission
+    """
+    rules: list[DefRule] = []
+    personality = config.personality
+    is_kids = personality is not None and personality.name == "coach_kids"
+
+    # --- Feudal Age Hit ---
+    if is_kids:
+        feudal_msg = "[Observation] You reached Feudal Age! -> [Single Next Action] Train more villagers to grow your economy!"
+    else:
+        feudal_msg = "[Observation] Feudal Age achieved. -> [Single Next Action] Shift focus to military production and defensive structures."
+
+    feudal_goal_id = allocator.goal("feudal_age_hit")
+    rules.append(
+        DefRule(
+            name="chat_feudal_age_hit",
+            rule_type=RuleType.EVENT,
+            conditions=(
+                Fact(name="goal", expression=f"{feudal_goal_id} 0"),
+                Fact(name="current-age", expression="== feudal-age"),
+            ),
+            actions=(
+                Action(name="chat-to-all", commands=(f'"{feudal_msg}"',)),
+                Action(name="set-goal", commands=(str(feudal_goal_id), "1")),
+                Action(name="disable-self", commands=()),
+            ),
+            goal_id=feudal_goal_id,
+            comment="Feudal Age hit milestone chat",
+        )
+    )
+
+    # --- First Wave Warning ---
+    if is_kids:
+        wave_msg = "[Observation] Barbarian wave incoming! -> [Single Next Action] Build walls and train militia to defend your town!"
+    else:
+        wave_msg = "[Observation] First barbarian wave approaching. -> [Single Next Action] Ensure defensive structures and militia are ready."
+
+    wave_goal_id = allocator.goal("first_wave_warning")
+    rules.append(
+        DefRule(
+            name="chat_first_wave_warning",
+            rule_type=RuleType.EVENT,
+            conditions=(
+                Fact(name="goal", expression=f"{wave_goal_id} 0"),
+                Fact(name="game-time", expression=">= 300"),
+            ),
+            actions=(
+                Action(name="chat-to-all", commands=(f'"{wave_msg}"',)),
+                Action(name="set-goal", commands=(str(wave_goal_id), "1")),
+                Action(name="disable-self", commands=()),
+            ),
+            goal_id=wave_goal_id,
+            comment="First wave warning milestone chat",
+        )
+    )
+
+    # --- Idle Check Reminder ---
+    if is_kids:
+        idle_msg = "[Observation] You have idle units! -> [Single Next Action] Click on them and give them a job!"
+    else:
+        idle_msg = "[Observation] Idle units detected. -> [Single Next Action] Assign them to gathering or military production."
+
+    idle_goal_id = allocator.goal("idle_check")
+    rules.append(
+        DefRule(
+            name="chat_idle_check",
+            rule_type=RuleType.EVENT,
+            conditions=(
+                Fact(name="goal", expression=f"{idle_goal_id} 0"),
+                Fact(name="unit-type-count-total", expression="villager > 0"),
+            ),
+            actions=(
+                Action(name="chat-to-all", commands=(f'"{idle_msg}"',)),
+                Action(name="set-goal", commands=(str(idle_goal_id), "1")),
+                Action(name="disable-self", commands=()),
+            ),
+            goal_id=idle_goal_id,
+            comment="Idle check reminder milestone chat",
+        )
+    )
+
+    # --- Counter Unit Feedback ---
+    if is_kids:
+        counter_msg = "[Observation] Enemy has knights! -> [Single Next Action] Train longbowmen to counter them!"
+    else:
+        counter_msg = "[Observation] Enemy composition detected. -> [Single Next Action] Adjust military production to counter their units."
+
+    counter_goal_id = allocator.goal("counter_unit_feedback")
+    rules.append(
+        DefRule(
+            name="chat_counter_unit_feedback",
+            rule_type=RuleType.EVENT,
+            conditions=(
+                Fact(name="goal", expression=f"{counter_goal_id} 0"),
+                Fact(name="players-score", expression="any-enemy > 0"),
+            ),
+            actions=(
+                Action(name="chat-to-all", commands=(f'"{counter_msg}"',)),
+                Action(name="set-goal", commands=(str(counter_goal_id), "1")),
+                Action(name="disable-self", commands=()),
+            ),
+            goal_id=counter_goal_id,
+            comment="Counter unit feedback milestone chat",
+        )
+    )
+
+    # --- Castle Age Hit (bonus milestone) ---
+    if is_kids:
+        castle_msg = "[Observation] You reached Castle Age! -> [Single Next Action] Build a castle and train knights!"
+    else:
+        castle_msg = "[Observation] Castle Age achieved. -> [Single Next Action] Construct castle and transition to heavy cavalry."
+
+    castle_goal_id = allocator.goal("castle_age_hit")
+    rules.append(
+        DefRule(
+            name="chat_castle_age_hit",
+            rule_type=RuleType.EVENT,
+            conditions=(
+                Fact(name="goal", expression=f"{castle_goal_id} 0"),
+                Fact(name="current-age", expression="== castle-age"),
+            ),
+            actions=(
+                Action(name="chat-to-all", commands=(f'"{castle_msg}"',)),
+                Action(name="set-goal", commands=(str(castle_goal_id), "1")),
+                Action(name="disable-self", commands=()),
+            ),
+            goal_id=castle_goal_id,
+            comment="Castle Age hit milestone chat",
+        )
+    )
+
+    return rules

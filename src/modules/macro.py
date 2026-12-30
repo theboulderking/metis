@@ -3,6 +3,8 @@
 Implements Dark Age economy, villager queue management, house headroom,
 resource camp placement, dynamic gatherer percentage shifts, and
 players-score-driven adaptive villager/army caps.
+
+Also provides compile-time rule generation for AoE2: DE .per scripts.
 """
 
 from __future__ import annotations
@@ -11,6 +13,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from compiler.allocator import IDAllocator
+from compiler.ir import Action, DefRule, Fact, RuleType
 from modules.schemas import (
     Age,
     CoreMacroConfig,
@@ -336,3 +340,181 @@ class MacroKernel:
                 return None
             case _:
                 return None
+
+
+def emit_macro_rules(config: CoreMacroConfig, allocator: IDAllocator) -> list[DefRule]:
+    """Compile-time rule generator for macro economy rules.
+
+    Emits AoE2: DE .per rules for:
+    - set-strategic-number sn-*-gatherer-percentage (0-100 ints) per age
+    - Villager training (can-train villager / train villager with unit-type-count-total villager < N)
+    - House headroom (housing-headroom < N / can-build house / build house)
+    - Resource camps (lumber-camp, mill, mining-camp)
+    - Age-up (can-research feudal-age / research feudal-age)
+
+    Args:
+        config: Core macro configuration
+        allocator: ID allocator for goal/timer IDs
+
+    Returns:
+        List of DefRule objects ready for emission
+    """
+    rules: list[DefRule] = []
+    gp = config.villagers.gatherer_percentages
+    caps = config.villagers.adaptive_caps
+    house_headroom = config.dark_age.house_headroom
+
+    # --- Gatherer percentage rules (set-strategic-number) ---
+    # Dark Age: 70% food, 30% wood
+    rules.append(
+        DefRule(
+            name="gatherer_pct_dark",
+            rule_type=RuleType.CONDITION,
+            conditions=(Fact(name="current-age", expression="== dark-age"),),
+            actions=(
+                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn1 * 100)))),
+                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn1 * 100)))),
+            ),
+            goal_id=allocator.goal("gatherer_pct_dark"),
+            comment="Dark Age gatherer percentages",
+        )
+    )
+
+    # Feudal Age: 60% food, 40% wood
+    rules.append(
+        DefRule(
+            name="gatherer_pct_feudal",
+            rule_type=RuleType.CONDITION,
+            conditions=(Fact(name="current-age", expression="== feudal-age"),),
+            actions=(
+                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn2 * 100)))),
+                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn2 * 100)))),
+            ),
+            goal_id=allocator.goal("gatherer_pct_feudal"),
+            comment="Feudal Age gatherer percentages",
+        )
+    )
+
+    # Castle Age: 50% food, 50% wood
+    rules.append(
+        DefRule(
+            name="gatherer_pct_castle",
+            rule_type=RuleType.CONDITION,
+            conditions=(Fact(name="current-age", expression="== castle-age"),),
+            actions=(
+                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn3 * 100)))),
+                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn3 * 100)))),
+            ),
+            goal_id=allocator.goal("gatherer_pct_castle"),
+            comment="Castle Age gatherer percentages",
+        )
+    )
+
+    # Imperial Age: 40% food, 60% wood
+    rules.append(
+        DefRule(
+            name="gatherer_pct_imperial",
+            rule_type=RuleType.CONDITION,
+            conditions=(Fact(name="current-age", expression="== imperial-age"),),
+            actions=(
+                Action(name="set-strategic-number", commands=("sn-food-gatherer-percentage", str(int(gp.sn4 * 100)))),
+                Action(name="set-strategic-number", commands=("sn-wood-gatherer-percentage", str(int(gp.sn4 * 100)))),
+            ),
+            goal_id=allocator.goal("gatherer_pct_imperial"),
+            comment="Imperial Age gatherer percentages",
+        )
+    )
+
+    # --- Villager training rules ---
+    # Train villager when can-train and below cap
+    villager_cap = caps.max_villager_cap
+    rules.append(
+        DefRule(
+            name="train_villager",
+            rule_type=RuleType.CONDITION,
+            conditions=(
+                Fact(name="can-train", expression="villager"),
+                Fact(name="unit-type-count-total", expression=f"villager < {villager_cap}"),
+            ),
+            actions=(Action(name="train", commands=("villager",)),),
+            goal_id=allocator.goal("train_villager"),
+            comment="Train villager when below adaptive cap",
+        )
+    )
+
+    # --- House headroom rules ---
+    # Build house when housing-headroom < N and can-build house
+    rules.append(
+        DefRule(
+            name="build_house",
+            rule_type=RuleType.CONDITION,
+            conditions=(
+                Fact(name="housing-headroom", expression=f"< {house_headroom}"),
+                Fact(name="can-build", expression="house"),
+            ),
+            actions=(Action(name="build", commands=("house",)),),
+            goal_id=allocator.goal("build_house"),
+            comment="Build house when below headroom",
+        )
+    )
+
+    # --- Resource camp rules ---
+    # Lumber camp
+    rules.append(
+        DefRule(
+            name="build_lumber_camp",
+            rule_type=RuleType.CONDITION,
+            conditions=(
+                Fact(name="can-build", expression="lumber-camp"),
+                Fact(name="building-type-count-total", expression="lumber-camp < 1"),
+            ),
+            actions=(Action(name="build", commands=("lumber-camp",)),),
+            goal_id=allocator.goal("build_lumber_camp"),
+            comment="Build lumber camp",
+        )
+    )
+
+    # Mill
+    rules.append(
+        DefRule(
+            name="build_mill",
+            rule_type=RuleType.CONDITION,
+            conditions=(
+                Fact(name="can-build", expression="mill"),
+                Fact(name="building-type-count-total", expression="mill < 1"),
+            ),
+            actions=(Action(name="build", commands=("mill",)),),
+            goal_id=allocator.goal("build_mill"),
+            comment="Build mill",
+        )
+    )
+
+    # Mining camp
+    rules.append(
+        DefRule(
+            name="build_mining_camp",
+            rule_type=RuleType.CONDITION,
+            conditions=(
+                Fact(name="can-build", expression="mining-camp"),
+                Fact(name="building-type-count-total", expression="mining-camp < 1"),
+            ),
+            actions=(Action(name="build", commands=("mining-camp",)),),
+            goal_id=allocator.goal("build_mining_camp"),
+            comment="Build mining camp",
+        )
+    )
+
+    # --- Age-up rules ---
+    # Research feudal age when can-research
+    rules.append(
+        DefRule(
+            name="research_feudal_age",
+            rule_type=RuleType.CONDITION,
+            conditions=(Fact(name="can-research", expression="feudal-age"),),
+            actions=(Action(name="research", commands=("feudal-age",)),),
+            goal_id=allocator.goal("research_feudal_age"),
+            comment="Research Feudal Age",
+        )
+    )
+
+    return rules
