@@ -13,7 +13,9 @@ import click
 
 from compiler.allocator import IDAllocator
 from compiler.emitter import PerEmitter, PerLinter
-from compiler.ir import Action, DefConst, DefRule, Fact, RuleType, Script
+from compiler.ir import DefConst, Script
+from modules.chat_bus import emit_chat_rules
+from modules.macro import emit_macro_rules
 from modules.schemas import MetisConfig, load_core_macro_config, load_personality_config
 
 
@@ -24,7 +26,7 @@ def cli() -> None:
 
 
 @cli.command()
-@click.argument("profile", type=click.Path(exists=True, dir_okay=False))
+@click.argument("profile")
 @click.option(
     "--deploy",
     is_flag=True,
@@ -51,15 +53,26 @@ def build(
 ) -> None:
     """Build a Metis AI profile to .per and .ai scripts.
 
-    PROFILE is the path to the personality YAML file (e.g., configs/personalities/coach_kids.yaml).
+    PROFILE is either a bare profile name (e.g., coach_kids, resolving to
+    configs/personalities/coach_kids.yaml) or an explicit YAML file path.
     """
+    # Resolve profile path: accept bare name or explicit path
+    profile_path = Path(profile)
+    if not profile_path.exists():
+        # Try resolving as bare profile name
+        profile_path = Path("configs/personalities") / f"{profile}.yaml"
+
+    if not profile_path.exists():
+        click.echo(f"Error: Profile not found: {profile}", err=True)
+        sys.exit(1)
+
     # Extract profile name from filename
-    profile_name = Path(profile).stem
+    profile_name = profile_path.stem
 
     # Load configurations
     try:
         core_config = load_core_macro_config("configs/core_macro.yaml")
-        personality_config = load_personality_config(profile)
+        personality_config = load_personality_config(str(profile_path))
     except FileNotFoundError as e:
         click.echo(f"Error: {e}", err=True)
         sys.exit(1)
@@ -150,9 +163,7 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
     """
     allocator = IDAllocator()
     constants: list[DefConst] = []
-    facts: list[Fact] = []
-    actions: list[Action] = []
-    rules: list[DefRule] = []
+    rules: list = []
 
     # --- Constants ---
     # Gatherer percentages
@@ -172,146 +183,20 @@ def compile_profile(config: MetisConfig, profile_name: str) -> Script:
     # House headroom
     constants.append(DefConst(name="house_headroom", value=config.core_macro.dark_age.house_headroom, comment="House headroom"))
 
-    # --- Facts ---
-    facts.append(Fact(name="is_dark_age", expression="(age-equal dark)", comment="Check if in Dark Age"))
-    facts.append(Fact(name="is_feudal_age", expression="(age-equal feudal)", comment="Check if in Feudal Age"))
-    facts.append(Fact(name="is_castle_age", expression="(age-equal castle)", comment="Check if in Castle Age"))
-    facts.append(Fact(name="is_imperial_age", expression="(age-equal imperial)", comment="Check if in Imperial Age"))
+    # --- Rules from compile-time modules ---
+    # Macro economy rules (gatherer percentages, villager training, house headroom, resource camps, age-up)
+    macro_rules = emit_macro_rules(config.core_macro, allocator)
+    rules.extend(macro_rules)
 
-    facts.append(Fact(name="house_below_headroom", expression="(house-count < house_headroom)", comment="House count below headroom"))
-    facts.append(Fact(name="villagers_below_cap", expression="(villager-count < villager-cap)", comment="Villagers below adaptive cap"))
-    facts.append(Fact(name="army_below_cap", expression="(army-count < army-cap)", comment="Army below adaptive cap"))
-    facts.append(Fact(name="has_idle_units", expression="(idle-units > 0)", comment="Idle units detected"))
-    facts.append(Fact(name="wave_approaching", expression="(wave-time < 30)", comment="Wave approaching"))
-
-    # --- Actions ---
-    actions.append(Action(name="build_house", commands=("(build house)",), comment="Build a house"))
-    actions.append(Action(name="queue_villager", commands=("(queue villager)",), comment="Queue a villager"))
-    actions.append(Action(name="queue_military", commands=("(queue military)",), comment="Queue military units"))
-    actions.append(Action(name="upgrade_age", commands=("(upgrade-age)",), comment="Upgrade to next age"))
-    actions.append(Action(name="assign_gatherers", commands=("(assign-gatherers)",), comment="Assign idle units to gathering"))
-
-    # Chat actions
-    actions.append(Action(name="chat_feudal_hit", commands=("(chat feudal-age-hit)",), comment="Chat: Feudal Age hit"))
-    actions.append(Action(name="chat_wave_warning", commands=("(chat wave-warning)",), comment="Chat: Wave warning"))
-    actions.append(Action(name="chat_idle_check", commands=("(chat idle-check)",), comment="Chat: Idle check"))
-    actions.append(Action(name="chat_counter_feedback", commands=("(chat counter-feedback)",), comment="Chat: Counter feedback"))
-
-    # --- Rules ---
-    # House building rule
-    rules.append(
-        DefRule(
-            name="house_headroom_rule",
-            rule_type=RuleType.CONDITION,
-            conditions=(facts[4],),  # house_below_headroom
-            actions=(actions[0],),  # build_house
-            goal_id=allocator.goal("house_headroom"),
-            comment="Build house when below headroom",
-        )
-    )
-
-    # Villager queue rule
-    rules.append(
-        DefRule(
-            name="villager_queue_rule",
-            rule_type=RuleType.CONDITION,
-            conditions=(facts[5],),  # villagers_below_cap
-            actions=(actions[1],),  # queue_villager
-            goal_id=allocator.goal("villager_queue"),
-            comment="Queue villager when below cap",
-        )
-    )
-
-    # Military queue rule
-    rules.append(
-        DefRule(
-            name="military_queue_rule",
-            rule_type=RuleType.CONDITION,
-            conditions=(facts[6],),  # army_below_cap
-            actions=(actions[2],),  # queue_military
-            goal_id=allocator.goal("military_queue"),
-            comment="Queue military when below cap",
-        )
-    )
-
-    # Age upgrade rule
-    rules.append(
-        DefRule(
-            name="age_upgrade_rule",
-            rule_type=RuleType.CONDITION,
-            conditions=(facts[1],),  # is_feudal_age (simplified)
-            actions=(actions[3],),  # upgrade_age
-            goal_id=allocator.goal("age_upgrade"),
-            comment="Upgrade age when requirements met",
-        )
-    )
-
-    # Idle unit assignment rule
-    rules.append(
-        DefRule(
-            name="idle_assignment_rule",
-            rule_type=RuleType.CONDITION,
-            conditions=(facts[7],),  # has_idle_units
-            actions=(actions[4],),  # assign_gatherers
-            goal_id=allocator.goal("idle_assignment"),
-            comment="Assign idle units to gathering",
-        )
-    )
-
-    # Chat bus rules
-    # Feudal Age hit
-    rules.append(
-        DefRule(
-            name="chat_feudal_rule",
-            rule_type=RuleType.EVENT,
-            conditions=(facts[1],),  # is_feudal_age
-            actions=(actions[5],),  # chat_feudal_hit
-            timer_id=allocator.timer("feudal_chat"),
-            comment="Chat cue on Feudal Age hit",
-        )
-    )
-
-    # Wave warning
-    rules.append(
-        DefRule(
-            name="chat_wave_rule",
-            rule_type=RuleType.EVENT,
-            conditions=(facts[8],),  # wave_approaching
-            actions=(actions[6],),  # chat_wave_warning
-            timer_id=allocator.timer("wave_chat"),
-            comment="Chat cue on wave warning",
-        )
-    )
-
-    # Idle check
-    rules.append(
-        DefRule(
-            name="chat_idle_rule",
-            rule_type=RuleType.EVENT,
-            conditions=(facts[7],),  # has_idle_units
-            actions=(actions[7],),  # chat_idle_check
-            timer_id=allocator.timer("idle_chat"),
-            comment="Chat cue on idle check",
-        )
-    )
-
-    # Counter feedback
-    rules.append(
-        DefRule(
-            name="chat_counter_rule",
-            rule_type=RuleType.EVENT,
-            conditions=(facts[7],),  # has_idle_units (simplified trigger)
-            actions=(actions[8],),  # chat_counter_feedback
-            timer_id=allocator.timer("counter_chat"),
-            comment="Chat cue on counter feedback",
-        )
-    )
+    # Chat bus rules (milestone-gated chat cues with personality-specific copy)
+    chat_rules = emit_chat_rules(config, allocator)
+    rules.extend(chat_rules)
 
     return Script(
         name=profile_name,
         constants=tuple(constants),
-        facts=tuple(facts),
-        actions=tuple(actions),
+        facts=(),
+        actions=(),
         rules=tuple(rules),
         metadata={
             "profile": profile_name,

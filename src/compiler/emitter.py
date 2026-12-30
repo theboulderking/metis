@@ -113,21 +113,17 @@ class PerEmitter:
     def emit_ai_stub(self, script: Script, per_filename: str) -> str:
         """Render a companion .ai stub file.
 
+        Per AoE2: DE contract, the .ai stub must be an empty 0-byte file.
+        AoE2: DE auto-loads <name>.per with the matching stem.
+
         Args:
             script: The Script IR.
             per_filename: The name of the .per file this stub references.
 
         Returns:
-            The formatted .ai stub content.
+            Empty string (0-byte file).
         """
-        lines: list[str] = []
-        lines.append(f";; {script.name}")
-        lines.append(f";; Companion AI stub for {per_filename}")
-        lines.append("")
-        lines.append(f'(load "{per_filename}")')
-        lines.append("")
-        lines.append(";; End of stub")
-        return "\n".join(lines)
+        return ""
 
     def write_per(self, script: Script, path: Path) -> None:
         """Write a .per script to disk after validation.
@@ -287,7 +283,7 @@ class PerEmitter:
         return lines
 
     def _emit_rule(self, rule: DefRule) -> list[str]:
-        """Emit a defrule line."""
+        """Emit a defrule line with => separator per AoE2: DE contract."""
         lines: list[str] = []
         if rule.comment:
             lines.append(f";; {rule.comment}")
@@ -309,7 +305,7 @@ class PerEmitter:
         if rule.timer_id is not None:
             extra += f" timer:{rule.timer_id}"
 
-        lines.append(f"(defrule {rule.name} {conditions_str} {actions_str}{extra})")
+        lines.append(f"(defrule {rule.name} {conditions_str} => {actions_str}{extra})")
         return lines
 
     def _format_value(self, value: object) -> str:

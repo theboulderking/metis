@@ -358,15 +358,14 @@ class TestPerEmitterWrite:
         assert path.exists()
 
     def test_write_ai_stub_creates_file(self, tmp_path) -> None:
-        """write_ai_stub should create file with content."""
+        """write_ai_stub should create 0-byte file per AoE2: DE contract."""
         emitter = PerEmitter()
         script = Script(name="TestScript")
         path = tmp_path / "test.ai"
         emitter.write_ai_stub(script, path, "test.per")
         assert path.exists()
-        content = path.read_text()
-        assert "test.per" in content
-        assert "load" in content
+        # .ai stub must be 0 bytes per Doctrine
+        assert path.stat().st_size == 0
 
     def test_write_per_raises_on_lint_error(self, tmp_path) -> None:
         """write_per should raise LintError on invalid script."""
