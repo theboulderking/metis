@@ -6,6 +6,12 @@ Write once in typed Python and YAML, then compile to linted `.per`/`.ai` scripts
 
 ## Architecture
 
+![Project Metis architecture](docs/architecture.svg)
+
+`metis build` compiles a profile into AI scripts. `metis analyze` turns a recorded game into a coaching card.
+
+### Layout
+
 ```text
 metis/
 ├── configs/
@@ -14,7 +20,8 @@ metis/
 ├── src/
 │   ├── compiler/               # IR, deterministic ID allocator, emitter/linter, CLI
 │   ├── modules/                # Macro, scouting, military, DUC, and chat bus kernels
-│   └── analyzer/               # Offline .aoe2record parser, metrics, coaching reports
+│   ├── analyzer/               # Offline .aoe2record parser, metrics, coaching reports
+│   └── contender/              # AI-vs-AI match runner and ladder
 ├── tests/                      # Deterministic unit and syntax-lint tests
 └── dist/                       # Compiled .per / .ai build artifacts (gitignored)
 ```

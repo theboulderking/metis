@@ -1,0 +1,66 @@
+{
+  "title": "Project Metis",
+  "rows": [
+    [
+      {
+        "id": "y",
+        "type": "database",
+        "title": "YAML profiles",
+        "subtitle": "coaches, generals"
+      },
+      {
+        "id": "r",
+        "type": "database",
+        "title": "Replay file",
+        "subtitle": ".aoe2record"
+      }
+    ],
+    [
+      {
+        "id": "c",
+        "type": "service",
+        "title": "Compiler",
+        "subtitle": "typed and linted",
+        "focus": true
+      },
+      {
+        "id": "a",
+        "type": "service",
+        "title": "Analyzer",
+        "subtitle": "match metrics"
+      }
+    ],
+    [
+      {
+        "id": "per",
+        "type": "database",
+        "title": "AI scripts",
+        "subtitle": ".per and .ai"
+      },
+      {
+        "id": "card",
+        "type": "database",
+        "title": "Coaching card",
+        "subtitle": "Markdown"
+      }
+    ]
+  ],
+  "links": [
+    [
+      "y",
+      "c"
+    ],
+    [
+      "r",
+      "a"
+    ],
+    [
+      "c",
+      "per"
+    ],
+    [
+      "a",
+      "card"
+    ]
+  ]
+}
