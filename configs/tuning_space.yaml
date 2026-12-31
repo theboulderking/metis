@@ -1,0 +1,130 @@
+# Tuning Space Configuration for Metis Contender Engine
+# Defines bounded numeric parameter ranges for hyperparameter optimization
+# Schema: ParameterSpace (Pydantic v2)
+
+# Core Macro Parameters
+core_macro:
+  # Gatherer percentages (0.0 - 1.0)
+  gatherer_sn1:
+    min: 0.30
+    max: 0.90
+    step: 0.05
+  gatherer_sn2:
+    min: 0.20
+    max: 0.80
+    step: 0.05
+  gatherer_sn3:
+    min: 0.10
+    max: 0.70
+    step: 0.05
+  gatherer_sn4:
+    min: 0.05
+    max: 0.60
+    step: 0.05
+
+  # Villager caps
+  min_villager_cap:
+    min: 10
+    max: 25
+    step: 1
+  max_villager_cap:
+    min: 30
+    max: 60
+    step: 2
+
+  # Army caps
+  min_army_cap:
+    min: 3
+    max: 10
+    step: 1
+  max_army_cap:
+    min: 15
+    max: 50
+    step: 2
+
+  # Dark Age settings
+  target_villagers:
+    min: 8
+    max: 20
+    step: 1
+  house_headroom:
+    min: 1
+    max: 5
+    step: 1
+
+# Scouting Parameters
+scouting:
+  total_number_explorers:
+    min: 1
+    max: 3
+    step: 1
+  number_explore_groups:
+    min: 1
+    max: 3
+    step: 1
+  percent_exploration_required:
+    min: 50
+    max: 100
+    step: 10
+  feudal_explorers:
+    min: 1
+    max: 3
+    step: 1
+  castle_explorers:
+    min: 1
+    max: 4
+    step: 1
+  imperial_explorers:
+    min: 1
+    max: 4
+    step: 1
+
+# Military Parameters
+military:
+  barracks_count:
+    min: 1
+    max: 3
+    step: 1
+  archery_range_count:
+    min: 1
+    max: 3
+    step: 1
+  stable_count:
+    min: 1
+    max: 3
+    step: 1
+  siege_workshop_count:
+    min: 0
+    max: 2
+    step: 1
+  attack_threshold:
+    min: 30
+    max: 100
+    step: 5
+  town_size_threshold:
+    min: 5
+    max: 20
+    step: 1
+
+# DUC (Doctrine of Unit Control) Parameters
+duc:
+  attack_group_size:
+    min: 3
+    max: 15
+    step: 1
+  target_focus_distance:
+    min: 50
+    max: 200
+    step: 10
+  retreat_threshold:
+    min: 10
+    max: 60
+    step: 5
+  regroup_time:
+    min: 30
+    max: 120
+    step: 10
+  attack_timer:
+    min: 15
+    max: 60
+    step: 5
