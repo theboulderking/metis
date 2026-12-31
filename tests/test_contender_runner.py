@@ -24,7 +24,6 @@ from contender.runner import (
 )
 from modules.schemas import MetisConfig, PersonalityConfig
 
-
 # --- Fixtures ---
 
 @pytest.fixture
@@ -615,6 +614,8 @@ class TestErrorHandling:
         )
 
         # Mock compile_profile to raise an exception
-        with patch("contender.runner.compile_profile", side_effect=Exception("Compile error")):
-            with pytest.raises(RuntimeError, match="Failed to compile"):
-                runner._compile_contender(spec, tmp_path)
+        with (
+            patch("contender.runner.compile_profile", side_effect=Exception("Compile error")),
+            pytest.raises(RuntimeError, match="Failed to compile"),
+        ):
+            runner._compile_contender(spec, tmp_path)
