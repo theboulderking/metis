@@ -53,10 +53,10 @@ military:
   stable_count: 2
   siege_workshop_count: 1
   feudal_units:
-    - men_at_arms
+    - man-at-arms
     - archer
   castle_units:
-    - men_at_arms
+    - man-at-arms
     - longbowman
     - knight
   imperial_units:

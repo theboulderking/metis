@@ -1041,3 +1041,38 @@ class TestHistoricalGenerals:
         # Verify .ai stub is 0 bytes
         ai_size = ai_path.stat().st_size
         assert ai_size == 0
+
+
+class TestAllProfilesStrictLint:
+    """Tests that all personality profiles compile cleanly with strict linting."""
+
+    @pytest.fixture
+    def all_profiles(self) -> list[tuple[str, MetisConfig]]:
+        """Load all personality profiles."""
+        profiles = []
+        core = load_core_macro_config("configs/core_macro.yaml")
+        
+        for name in ["coach_kids", "coach_adult", "hannibal", "caesar", "agrippa"]:
+            personality = load_personality_config(f"configs/personalities/{name}.yaml")
+            config = MetisConfig(core_macro=core, personality=personality)
+            profiles.append((name, config))
+        
+        return profiles
+
+    def test_all_profiles_compile_with_strict_linting(self, all_profiles: list[tuple[str, MetisConfig]]) -> None:
+        """Test that all profiles compile cleanly with strict linting enabled."""
+        for name, config in all_profiles:
+            script = compile_profile(config, name)
+            
+            # Use strict emitter
+            emitter = PerEmitter(strict=True)
+            
+            # Lint the script IR
+            lint_result = emitter.lint(script)
+            assert lint_result.valid, f"Profile '{name}' lint errors: {lint_result.errors}"
+            
+            # Also lint the emitted content
+            content = emitter.emit_per(script)
+            linter = PerLinter()
+            content_result = linter.lint_content(content)
+            assert content_result.valid, f"Profile '{name}' content lint errors: {content_result.errors}"

@@ -40,7 +40,7 @@ class TestMilitaryConfig:
         assert config.archery_range_count == 1
         assert config.stable_count == 1
         assert config.siege_workshop_count == 1
-        assert config.feudal_units == ("men_at_arms",)
+        assert config.feudal_units == ("man-at-arms",)
         assert config.castle_units == ("longbowman", "knight")
         assert config.imperial_units == ("crossbowman", "paladin")
         assert config.min_army_cap == 5
@@ -55,7 +55,7 @@ class TestMilitaryConfig:
             archery_range_count=2,
             stable_count=1,
             siege_workshop_count=1,
-            feudal_units=("men_at_arms", "archer"),
+            feudal_units=("man-at-arms", "archer"),
             castle_units=("longbowman", "knight", "spearman"),
             imperial_units=("crossbowman", "paladin", "halberdier"),
             min_army_cap=10,
@@ -67,7 +67,7 @@ class TestMilitaryConfig:
         assert config.archery_range_count == 2
         assert config.stable_count == 1
         assert config.siege_workshop_count == 1
-        assert config.feudal_units == ("men_at_arms", "archer")
+        assert config.feudal_units == ("man-at-arms", "archer")
         assert config.castle_units == ("longbowman", "knight", "spearman")
         assert config.imperial_units == ("crossbowman", "paladin", "halberdier")
         assert config.min_army_cap == 10
@@ -209,7 +209,7 @@ class TestEmitMilitaryRules:
         )
         rule_names = [r.name for r in rules]
         # Check for feudal units
-        assert "train_feudal_men_at_arms" in rule_names
+        assert "train_feudal_man-at-arms" in rule_names
         # Check for castle units
         assert "train_castle_longbowman" in rule_names
         assert "train_castle_knight" in rule_names
@@ -225,7 +225,7 @@ class TestEmitMilitaryRules:
         rule_names = [r.name for r in rules]
         assert "counter_knight" in rule_names
         assert "counter_longbowman" in rule_names
-        assert "counter_men_at_arms" in rule_names
+        assert "counter_man_at_arms" in rule_names
         assert "counter_crossbowman" in rule_names
 
     def test_emit_military_rules_contains_attack_rules(self) -> None:
@@ -282,8 +282,8 @@ class TestEmitMilitaryRules:
                 f"Rule {rule.name} missing can-train condition"
             )
 
-    def test_emit_military_rules_counter_uses_players_score(self) -> None:
-        """Counter rules should use players-score fact."""
+    def test_emit_military_rules_counter_uses_players_unit_type_count(self) -> None:
+        """Counter rules should use players-unit-type-count fact."""
         rules = emit_military_rules(
             self.config, self.allocator, self.military_config
         )
@@ -293,8 +293,8 @@ class TestEmitMilitaryRules:
 
         for rule in counter_rules:
             cond_names = [c.name for c in rule.conditions]
-            assert "players-score" in cond_names, (
-                f"Rule {rule.name} missing players-score condition"
+            assert "players-unit-type-count" in cond_names, (
+                f"Rule {rule.name} missing players-unit-type-count condition"
             )
 
     def test_emit_military_rules_passes_per_linter(self) -> None:
@@ -328,8 +328,8 @@ class TestEmitMilitaryRules:
         assert "current-age" in all_text
         assert "can-train" in all_text
         assert "train" in all_text
-        assert "players-score" in all_text
-        assert "set-strategic-number" in all_text
+        assert "players-unit-type-count" in all_text
+        assert "military-population" in all_text
 
     def test_emit_military_rules_custom_config(self) -> None:
         """Should use custom MilitaryConfig values when provided."""
@@ -338,7 +338,7 @@ class TestEmitMilitaryRules:
             archery_range_count=3,
             stable_count=2,
             siege_workshop_count=1,
-            feudal_units=("men_at_arms", "archer"),
+            feudal_units=("man-at-arms", "archer"),
             castle_units=("longbowman", "knight"),
             imperial_units=("crossbowman", "paladin"),
             min_army_cap=10,
@@ -368,7 +368,7 @@ class TestEmitMilitaryRules:
         # Check training rules use custom units
         rule_names = [r.name for r in rules]
         assert "train_feudal_archer" in rule_names
-        assert "train_feudal_men_at_arms" in rule_names
+        assert "train_feudal_man-at-arms" in rule_names
 
     def test_emit_military_rules_default_config(self) -> None:
         """Should use default MilitaryConfig when None is provided."""
@@ -550,8 +550,8 @@ class TestEmitDUCRules:
         # Check for canonical AoE2: DE tokens
         assert "set-goal" in all_text
         assert "disable-self" in all_text
-        assert "unit-type-count-total" in all_text
-        assert "players-score" in all_text
+        assert "military-population" in all_text
+        assert "players-building-type-count" in all_text
         assert "set-strategic-number" in all_text
         assert "enable-timer" in all_text
         assert "timer-triggered" in all_text
@@ -572,7 +572,7 @@ class TestEmitDUCRules:
             r for r in rules if r.name == "duc_form_attack_group"
         )
         count_fact = next(
-            c for c in attack_rule.conditions if c.name == "unit-type-count-total"
+            c for c in attack_rule.conditions if c.name == "military-population"
         )
         assert "10" in count_fact.expression
 
@@ -581,7 +581,7 @@ class TestEmitDUCRules:
             r for r in rules if r.name == "duc_retreat_when_losing"
         )
         count_fact = next(
-            c for c in retreat_rule.conditions if c.name == "unit-type-count-total"
+            c for c in retreat_rule.conditions if c.name == "military-population"
         )
         assert "20" in count_fact.expression
 
@@ -597,7 +597,7 @@ class TestEmitDUCRules:
             r for r in rules if r.name == "duc_form_attack_group"
         )
         count_fact = next(
-            c for c in attack_rule.conditions if c.name == "unit-type-count-total"
+            c for c in attack_rule.conditions if c.name == "military-population"
         )
         assert "5" in count_fact.expression  # Default attack_group_size
 

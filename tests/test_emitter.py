@@ -40,7 +40,7 @@ class TestPerEmitterBasic:
 
     def test_emit_script_with_rules(self) -> None:
         """Script with rules should emit defrule lines in AoE2: DE format."""
-        emitter = PerEmitter()
+        emitter = PerEmitter(strict=False)
         script = Script(
             name="TestScript",
             rules=(
@@ -48,11 +48,11 @@ class TestPerEmitterBasic:
                     name="build_village_rule",
                     rule_type=RuleType.CONDITION,
                     conditions=(
-                        Fact(name="has_village", expression="(exists village)"),
+                        Fact(name="can-build", expression="(can-build village)"),
                     ),
                     actions=(
                         Action(
-                            name="build_village",
+                            name="build",
                             commands=("(build village)",),
                         ),
                     ),
@@ -68,7 +68,7 @@ class TestPerEmitterBasic:
 
     def test_emit_rule_format(self) -> None:
         """Rules should use the AoE2: DE defrule format with => separator."""
-        emitter = PerEmitter()
+        emitter = PerEmitter(strict=False)
         script = Script(
             name="TestScript",
             rules=(
@@ -441,12 +441,12 @@ class TestEmitterIntegration:
                     name="build_village_rule",
                     rule_type=RuleType.CONDITION,
                     conditions=(
-                        Fact(name="has_village", expression="(exists village)"),
+                        Fact(name="can-build", expression="house"),
                     ),
                     actions=(
                         Action(
-                            name="build_village",
-                            commands=("(build village)",),
+                            name="build",
+                            commands=("house",),
                         ),
                     ),
                 ),
@@ -454,12 +454,12 @@ class TestEmitterIntegration:
                     name="train_worker_rule",
                     rule_type=RuleType.CONDITION,
                     conditions=(
-                        Fact(name="has_worker", expression="(exists worker)"),
+                        Fact(name="can-train", expression="villager"),
                     ),
                     actions=(
                         Action(
-                            name="train_worker",
-                            commands=("(train worker)",),
+                            name="train",
+                            commands=("villager",),
                         ),
                     ),
                 ),
@@ -998,8 +998,8 @@ class TestStrictValidation:
         assert result.valid is False
         assert any("Invalid strategic number" in e for e in result.errors)
 
-    def test_strict_disabled_by_default(self) -> None:
-        """Strict validation should be disabled by default."""
+    def test_strict_enabled_by_default(self) -> None:
+        """Strict validation should be enabled by default."""
         emitter = PerEmitter()
         script = Script(
             name="InvalidScript",
@@ -1016,13 +1016,67 @@ class TestStrictValidation:
                 ),
             ),
         )
-        # Should not raise when strict=False (default)
-        emitter.emit_per(script)
+        # Should raise when strict=True (default)
+        with pytest.raises(LintError):
+            emitter.emit_per(script)
 
-    def test_strict_linter_disabled_by_default(self) -> None:
-        """Strict linter should be disabled by default."""
+    def test_strict_linter_enabled_by_default(self) -> None:
+        """Strict linter should be enabled by default."""
         linter = PerLinter()
         content = "(defrule\n (can-train men_at_arms)\n =>\n (disable-self))"
         result = linter.lint_content(content)
-        # Should not have strict validation errors when strict=False
-        assert not any("use hyphens instead of underscores" in e for e in result.errors)
+        # Should have strict validation errors when strict=True (default)
+        assert any("use hyphens instead of underscores" in e for e in result.errors)
+
+    def test_strict_allows_cross_rule_goal_init(self) -> None:
+        """Goal initialized in an earlier rule should pass strict validation."""
+        emitter = PerEmitter(strict=True)
+        script = Script(
+            name="CrossRuleGoalScript",
+            rules=(
+                DefRule(
+                    name="init_goal_rule",
+                    rule_type=RuleType.CONDITION,
+                    conditions=(Fact(name="true", expression=""),),
+                    actions=(
+                        Action(name="set-goal", commands=("1", "0")),
+                        Action(name="disable-self", commands=()),
+                    ),
+                ),
+                DefRule(
+                    name="use_goal_rule",
+                    rule_type=RuleType.CONDITION,
+                    conditions=(Fact(name="goal", expression="1 0"),),
+                    actions=(Action(name="set-goal", commands=("1", "1")),),
+                ),
+            ),
+        )
+        content = emitter.emit_per(script)
+        assert "(set-goal 1 0)" in content
+        assert "(goal 1 0)" in content
+
+    def test_strict_linter_ignores_comments_strings_and_defconst(self) -> None:
+        """Strict linter should ignore underscores in comments, strings, and defconst names."""
+        linter = PerLinter(strict=True)
+        valid_content = (
+            "; coach_kids profile\n"
+            "(defconst max_villager_cap 120)\n"
+            "(defrule\n"
+            " (true)\n"
+            " =>\n"
+            ' (chat-to-all "keep_villagers_busy")\n'
+            " (disable-self))\n"
+        )
+        assert linter.lint_content(valid_content).valid is True
+
+        invalid_content = (
+            "; safe_comment\n"
+            "(defrule\n"
+            " (can-train men_at_arms)\n"
+            " =>\n"
+            " (disable-self))\n"
+        )
+        result = linter.lint_content(invalid_content)
+        assert result.valid is False
+        assert any("men_at_arms" in e for e in result.errors)
+        assert not any("safe_comment" in e for e in result.errors)

@@ -39,7 +39,7 @@ class MilitaryConfig:
     archery_range_count: int = 1
     stable_count: int = 1
     siege_workshop_count: int = 1
-    feudal_units: tuple[str, ...] = ("men_at_arms",)
+    feudal_units: tuple[str, ...] = ("man-at-arms",)
     castle_units: tuple[str, ...] = ("longbowman", "knight")
     imperial_units: tuple[str, ...] = ("crossbowman", "paladin")
     min_army_cap: int = 5
@@ -96,73 +96,77 @@ def emit_military_rules(
     # --- Military production building rules ---
     # These rules build military buildings when can-build and below target count
 
-    # Barracks
-    rules.append(
-        DefRule(
-            name="build_barracks",
-            rule_type=RuleType.CONDITION,
-            conditions=(
-                Fact(name="can-build", expression="barracks"),
-                Fact(
-                    name="building-type-count-total",
-                    expression=f"barracks < {military_config.barracks_count}",
+    # Barracks (skip if target count is <= 0)
+    if military_config.barracks_count > 0:
+        rules.append(
+            DefRule(
+                name="build_barracks",
+                rule_type=RuleType.CONDITION,
+                conditions=(
+                    Fact(name="can-build", expression="barracks"),
+                    Fact(
+                        name="building-type-count-total",
+                        expression=f"barracks < {military_config.barracks_count}",
+                    ),
                 ),
-            ),
-            actions=(Action(name="build", commands=("barracks",)),),
-            comment="Build barracks when below target count",
+                actions=(Action(name="build", commands=("barracks",)),),
+                comment="Build barracks when below target count",
+            )
         )
-    )
 
-    # Archery Range
-    rules.append(
-        DefRule(
-            name="build_archery_range",
-            rule_type=RuleType.CONDITION,
-            conditions=(
-                Fact(name="can-build", expression="archery-range"),
-                Fact(
-                    name="building-type-count-total",
-                    expression=f"archery-range < {military_config.archery_range_count}",
+    # Archery Range (skip if target count is <= 0)
+    if military_config.archery_range_count > 0:
+        rules.append(
+            DefRule(
+                name="build_archery_range",
+                rule_type=RuleType.CONDITION,
+                conditions=(
+                    Fact(name="can-build", expression="archery-range"),
+                    Fact(
+                        name="building-type-count-total",
+                        expression=f"archery-range < {military_config.archery_range_count}",
+                    ),
                 ),
-            ),
-            actions=(Action(name="build", commands=("archery-range",)),),
-            comment="Build archery range when below target count",
+                actions=(Action(name="build", commands=("archery-range",)),),
+                comment="Build archery range when below target count",
+            )
         )
-    )
 
-    # Stable
-    rules.append(
-        DefRule(
-            name="build_stable",
-            rule_type=RuleType.CONDITION,
-            conditions=(
-                Fact(name="can-build", expression="stable"),
-                Fact(
-                    name="building-type-count-total",
-                    expression=f"stable < {military_config.stable_count}",
+    # Stable (skip if target count is <= 0)
+    if military_config.stable_count > 0:
+        rules.append(
+            DefRule(
+                name="build_stable",
+                rule_type=RuleType.CONDITION,
+                conditions=(
+                    Fact(name="can-build", expression="stable"),
+                    Fact(
+                        name="building-type-count-total",
+                        expression=f"stable < {military_config.stable_count}",
+                    ),
                 ),
-            ),
-            actions=(Action(name="build", commands=("stable",)),),
-            comment="Build stable when below target count",
+                actions=(Action(name="build", commands=("stable",)),),
+                comment="Build stable when below target count",
+            )
         )
-    )
 
-    # Siege Workshop
-    rules.append(
-        DefRule(
-            name="build_siege_workshop",
-            rule_type=RuleType.CONDITION,
-            conditions=(
-                Fact(name="can-build", expression="siege-workshop"),
-                Fact(
-                    name="building-type-count-total",
-                    expression=f"siege-workshop < {military_config.siege_workshop_count}",
+    # Siege Workshop (skip if target count is <= 0)
+    if military_config.siege_workshop_count > 0:
+        rules.append(
+            DefRule(
+                name="build_siege_workshop",
+                rule_type=RuleType.CONDITION,
+                conditions=(
+                    Fact(name="can-build", expression="siege-workshop"),
+                    Fact(
+                        name="building-type-count-total",
+                        expression=f"siege-workshop < {military_config.siege_workshop_count}",
+                    ),
                 ),
-            ),
-            actions=(Action(name="build", commands=("siege-workshop",)),),
-            comment="Build siege workshop when below target count",
+                actions=(Action(name="build", commands=("siege-workshop",)),),
+                comment="Build siege workshop when below target count",
+            )
         )
-    )
 
     # --- Age-gated unit training rules ---
     # These rules train units based on current age and army cap
@@ -225,7 +229,7 @@ def emit_military_rules(
         )
 
     # --- Counter-unit reaction rules ---
-    # These rules set strategic numbers for counter-unit training
+    # These rules train counter-units when enemy units are detected
 
     # Knight counters: train longbowman
     rules.append(
@@ -233,18 +237,10 @@ def emit_military_rules(
             name="counter_knight",
             rule_type=RuleType.CONDITION,
             conditions=(
-                Fact(name="players-score", expression="any-enemy knight > 0"),
+                Fact(name="players-unit-type-count", expression="any-enemy knight > 0"),
+                Fact(name="can-train", expression="longbowman"),
             ),
-            actions=(
-                Action(
-                    name="set-strategic-number",
-                    commands=("sn-counter-unit-priority", "1"),
-                ),
-                Action(
-                    name="set-strategic-number",
-                    commands=("sn-counter-unit-type", "1"),  # 1 = longbowman
-                ),
-            ),
+            actions=(Action(name="train", commands=("longbowman",)),),
             comment="Counter knight with longbowman",
         )
     )
@@ -255,63 +251,39 @@ def emit_military_rules(
             name="counter_longbowman",
             rule_type=RuleType.CONDITION,
             conditions=(
-                Fact(name="players-score", expression="any-enemy longbowman > 0"),
+                Fact(name="players-unit-type-count", expression="any-enemy longbowman > 0"),
+                Fact(name="can-train", expression="knight"),
             ),
-            actions=(
-                Action(
-                    name="set-strategic-number",
-                    commands=("sn-counter-unit-priority", "1"),
-                ),
-                Action(
-                    name="set-strategic-number",
-                    commands=("sn-counter-unit-type", "2"),  # 2 = knight
-                ),
-            ),
+            actions=(Action(name="train", commands=("knight",)),),
             comment="Counter longbowman with knight",
         )
     )
 
-    # Men at Arms counters: train crossbowman
+    # Man at Arms counters: train crossbowman
     rules.append(
         DefRule(
-            name="counter_men_at_arms",
+            name="counter_man_at_arms",
             rule_type=RuleType.CONDITION,
             conditions=(
-                Fact(name="players-score", expression="any-enemy men-at-arms > 0"),
+                Fact(name="players-unit-type-count", expression="any-enemy man-at-arms > 0"),
+                Fact(name="can-train", expression="crossbowman"),
             ),
-            actions=(
-                Action(
-                    name="set-strategic-number",
-                    commands=("sn-counter-unit-priority", "1"),
-                ),
-                Action(
-                    name="set-strategic-number",
-                    commands=("sn-counter-unit-type", "3"),  # 3 = crossbowman
-                ),
-            ),
-            comment="Counter men at arms with crossbowman",
+            actions=(Action(name="train", commands=("crossbowman",)),),
+            comment="Counter man at arms with crossbowman",
         )
     )
 
-    # Crossbowman counters: train men at arms
+    # Crossbowman counters: train man at arms
     rules.append(
         DefRule(
             name="counter_crossbowman",
             rule_type=RuleType.CONDITION,
             conditions=(
-                Fact(name="players-score", expression="any-enemy crossbowman > 0"),
+                Fact(name="players-unit-type-count", expression="any-enemy crossbowman > 0"),
+                Fact(name="can-train", expression="man-at-arms"),
             ),
-            actions=(
-                Action(
-                    name="set-strategic-number",
-                    commands=("sn-counter-unit-priority", "1"),
-                ),
-                Action(
-                    name="set-strategic-number",
-                    commands=("sn-counter-unit-type", "4"),  # 4 = men at arms
-                ),
-            ),
-            comment="Counter crossbowman with men at arms",
+            actions=(Action(name="train", commands=("man-at-arms",)),),
+            comment="Counter crossbowman with man at arms",
         )
     )
 
@@ -329,16 +301,11 @@ def emit_military_rules(
                     expression=f"any-enemy >= {military_config.attack_threshold}",
                 ),
                 Fact(
-                    name="unit-type-count-total",
-                    expression=f"military > {military_config.min_army_cap}",
+                    name="military-population",
+                    expression=f"> {military_config.min_army_cap}",
                 ),
             ),
-            actions=(
-                Action(
-                    name="set-strategic-number",
-                    commands=("sn-attack-mode", "1"),  # 1 = attack now
-                ),
-            ),
+            actions=(Action(name="attack-now", commands=()),),
             comment="Attack when enemy score is high and army is ready",
         )
     )
@@ -354,16 +321,11 @@ def emit_military_rules(
                     expression=f"house >= {military_config.town_size_threshold}",
                 ),
                 Fact(
-                    name="unit-type-count-total",
-                    expression=f"military > {military_config.min_army_cap}",
+                    name="military-population",
+                    expression=f"> {military_config.min_army_cap}",
                 ),
             ),
-            actions=(
-                Action(
-                    name="set-strategic-number",
-                    commands=("sn-attack-mode", "1"),  # 1 = attack now
-                ),
-            ),
+            actions=(Action(name="attack-now", commands=()),),
             comment="Attack when town size threshold is reached",
         )
     )

@@ -69,7 +69,7 @@ class PerEmitter:
     Handles formatting, linting, and validation of AoE2: DE AI scripts.
     """
 
-    def __init__(self, indent: str = "  ", strict: bool = False) -> None:
+    def __init__(self, indent: str = "  ", strict: bool = True) -> None:
         self._indent = indent
         self._strict = strict
 
@@ -312,6 +312,7 @@ class PerEmitter:
             return
 
         errors: list[str] = []
+        initialized_goals: set[str] = set()
 
         for rule in script.rules:
             # Validate conditions (facts)
@@ -322,8 +323,11 @@ class PerEmitter:
             for action in rule.actions:
                 errors.extend(self._validate_action(action))
 
-            # Check for uninitialized goals
-            errors.extend(self._check_goal_initialization(rule))
+            # Check for uninitialized goals across rules in order
+            errors.extend(self._check_goal_initialization(rule, initialized_goals))
+            for action in rule.actions:
+                if action.name == "set-goal" and action.commands:
+                    initialized_goals.add(action.commands[0])
 
         if errors:
             raise LintError(
@@ -492,11 +496,16 @@ class PerEmitter:
 
         return errors
 
-    def _check_goal_initialization(self, rule: DefRule) -> list[str]:
+    def _check_goal_initialization(
+        self,
+        rule: DefRule,
+        initialized_goals: set[str] | None = None,
+    ) -> list[str]:
         """Check that goals are initialized before being tested.
 
         Args:
             rule: The rule to check.
+            initialized_goals: Goals initialized by earlier rules in the script.
 
         Returns:
             List of error messages.
@@ -505,7 +514,7 @@ class PerEmitter:
 
         # Find all goal tests and set-goal actions
         goal_tests: list[tuple[str, str]] = []  # (goal_id, rule_name)
-        goal_sets: set[str] = set()
+        goal_sets: set[str] = set(initialized_goals) if initialized_goals else set()
 
         for fact in rule.conditions:
             if fact.name == "goal":
@@ -517,7 +526,7 @@ class PerEmitter:
             if action.name == "set-goal" and action.commands:
                 goal_sets.add(action.commands[0])
 
-        # Check if any goal is tested but not set in this rule
+        # Check if any goal is tested but not initialized in a prior or current rule
         for goal_id, rule_name in goal_tests:
             if goal_id not in goal_sets:
                 errors.append(
@@ -551,7 +560,7 @@ class PerEmitter:
 class PerLinter:
     """Standalone linter for .per script content."""
 
-    def __init__(self, strict: bool = False) -> None:
+    def __init__(self, strict: bool = True) -> None:
         self._errors: list[str] = []
         self._warnings: list[str] = []
         self._strict = strict
@@ -673,10 +682,20 @@ class PerLinter:
         if not self._strict:
             return
 
+        # Mask comments, string literals, and defconst names with same-length spaces
+        # so line numbers remain accurate while avoiding false positives outside rules.
+        sanitized = re.sub(r";[^\n]*", lambda m: " " * len(m.group(0)), content)
+        sanitized = re.sub(r'"[^"\n]*"', lambda m: " " * len(m.group(0)), sanitized)
+        sanitized = re.sub(
+            r"\(defconst\s+\S+",
+            lambda m: " " * len(m.group(0)),
+            sanitized,
+        )
+
         # Check for invalid unit names (e.g., men_at_arms instead of man-at-arms)
         # Look for underscore patterns that should be hyphens
         underscore_pattern = re.compile(r"\b\w+_\w+\b")
-        for match in underscore_pattern.finditer(content):
+        for match in underscore_pattern.finditer(sanitized):
             token = match.group(0)
             # Skip if it's a valid strategic number or variable name
             if token.startswith(("sn-", "defconst")):
@@ -690,7 +709,7 @@ class PerLinter:
 
         # Check for invented strategic numbers (sn-* that are not in VALID_STRATEGIC_NUMBERS)
         sn_pattern = re.compile(r"\bsn-[a-z-]+\b")
-        for match in sn_pattern.finditer(content):
+        for match in sn_pattern.finditer(sanitized):
             sn_name = match.group(0)
             if not is_valid_strategic_number(sn_name):
                 self._errors.append(
@@ -700,8 +719,8 @@ class PerLinter:
 
         # Check for < 0 comparisons (dead count comparisons)
         dead_count_pattern = re.compile(r"<\s*0\b")
-        for match in dead_count_pattern.finditer(content):
-            line_num = content[:match.start()].count("\n") + 1
+        for match in dead_count_pattern.finditer(sanitized):
+            line_num = sanitized[:match.start()].count("\n") + 1
             self._errors.append(
                 f"Line {line_num}: dead count comparison '< 0' is invalid. "
                 f"Counts cannot be negative."

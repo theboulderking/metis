@@ -138,16 +138,20 @@ def emit_duc_rules(
             rule_type=RuleType.CONDITION,
             conditions=(
                 Fact(
-                    name="unit-type-count-total",
-                    expression=f"military > {duc_config.attack_group_size}",
+                    name="military-population",
+                    expression=f"> {duc_config.attack_group_size}",
                 ),
-                Fact(name="goal", expression=f"{attack_group_goal} == 0"),
+                Fact(name="goal", expression=f"{attack_group_goal} 0"),
             ),
             actions=(
                 Action(name="set-goal", commands=(str(attack_group_goal), "1")),
                 Action(
                     name="set-strategic-number",
-                    commands=("sn-attack-group-size", str(duc_config.attack_group_size)),
+                    commands=("sn-maximum-attack-group-size", str(duc_config.attack_group_size)),
+                ),
+                Action(
+                    name="set-strategic-number",
+                    commands=("sn-minimum-attack-group-size", str(duc_config.attack_group_size)),
                 ),
             ),
             comment="Form attack group when army exceeds threshold",
@@ -162,14 +166,17 @@ def emit_duc_rules(
             name="duc_focus_town_center",
             rule_type=RuleType.CONDITION,
             conditions=(
-                Fact(name="goal", expression=f"{target_focus_goal} == 0"),
-                Fact(name="players-score", expression="any-enemy town-center > 0"),
+                Fact(name="goal", expression=f"{target_focus_goal} 0"),
+                Fact(
+                    name="players-building-type-count",
+                    expression="any-enemy town-center > 0",
+                ),
             ),
             actions=(
                 Action(name="set-goal", commands=(str(target_focus_goal), "1")),
                 Action(
                     name="set-strategic-number",
-                    commands=("sn-target-focus", "1"),  # 1 = town center
+                    commands=("sn-attack-intelligence", "1"),  # 1 = focus town center
                 ),
             ),
             comment="Focus on enemy town center",
@@ -182,14 +189,17 @@ def emit_duc_rules(
             name="duc_focus_military_buildings",
             rule_type=RuleType.CONDITION,
             conditions=(
-                Fact(name="goal", expression=f"{target_focus_goal} == 0"),
-                Fact(name="players-score", expression="any-enemy barracks > 0"),
+                Fact(name="goal", expression=f"{target_focus_goal} 0"),
+                Fact(
+                    name="players-building-type-count",
+                    expression="any-enemy barracks > 0",
+                ),
             ),
             actions=(
                 Action(name="set-goal", commands=(str(target_focus_goal), "1")),
                 Action(
                     name="set-strategic-number",
-                    commands=("sn-target-focus", "2"),  # 2 = military buildings
+                    commands=("sn-attack-intelligence", "2"),  # 2 = focus military buildings
                 ),
             ),
             comment="Focus on enemy military buildings",
@@ -199,22 +209,27 @@ def emit_duc_rules(
     # --- Retreat/regroup rules ---
 
     # Retreat when army is losing (below threshold)
+    # Guard: only retreat if military-population > 0 (avoid firing at tick 0)
     rules.append(
         DefRule(
             name="duc_retreat_when_losing",
             rule_type=RuleType.CONDITION,
             conditions=(
                 Fact(
-                    name="unit-type-count-total",
-                    expression=f"military < {duc_config.retreat_threshold}",
+                    name="military-population",
+                    expression=f"< {duc_config.retreat_threshold}",
                 ),
-                Fact(name="goal", expression=f"{retreat_goal} == 0"),
+                Fact(
+                    name="military-population",
+                    expression="> 0",
+                ),
+                Fact(name="goal", expression=f"{retreat_goal} 0"),
             ),
             actions=(
                 Action(name="set-goal", commands=(str(retreat_goal), "1")),
                 Action(
                     name="set-strategic-number",
-                    commands=("sn-retreat-mode", "1"),  # 1 = retreat
+                    commands=("sn-retreat-after-target-destroyed", "1"),  # 1 = retreat
                 ),
                 Action(
                     name="enable-timer",
@@ -237,7 +252,7 @@ def emit_duc_rules(
                 Action(name="set-goal", commands=(str(retreat_goal), "0")),
                 Action(
                     name="set-strategic-number",
-                    commands=("sn-retreat-mode", "0"),  # 0 = regroup
+                    commands=("sn-retreat-after-target-destroyed", "0"),  # 0 = regroup
                 ),
                 Action(
                     name="enable-timer",
@@ -257,13 +272,13 @@ def emit_duc_rules(
             rule_type=RuleType.EVENT,
             conditions=(
                 Fact(name="timer-triggered", expression=str(attack_timer)),
-                Fact(name="goal", expression=f"{attack_group_goal} == 1"),
-                Fact(name="goal", expression=f"{retreat_goal} == 0"),
+                Fact(name="goal", expression=f"{attack_group_goal} 1"),
+                Fact(name="goal", expression=f"{retreat_goal} 0"),
             ),
             actions=(
                 Action(
                     name="set-strategic-number",
-                    commands=("sn-attack-mode", "1"),  # 1 = attack
+                    commands=("sn-attack-intelligence", "3"),  # 3 = attack mode
                 ),
                 Action(
                     name="enable-timer",

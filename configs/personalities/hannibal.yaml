@@ -52,7 +52,7 @@ military:
   stable_count: 2
   siege_workshop_count: 0
   feudal_units:
-    - men_at_arms
+    - man-at-arms
     - knight
   castle_units:
     - knight
