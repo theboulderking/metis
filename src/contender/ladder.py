@@ -301,7 +301,7 @@ class TournamentRunner:
         schedule: list[list[tuple[int, int]]] = []
         contenders_list = list(range(n))
 
-        for r in range(rounds):
+        for _ in range(rounds):
             round_matches = []
             for i in range(matches_per_round):
                 a_idx = contenders_list[i]
