@@ -246,6 +246,300 @@ def _resolve_player_id(timeline: MatchTimeline, player: str | None) -> int:
     raise ValueError(f"Player '{player}' not found in replay")
 
 
+@cli.command(name="benchmark")
+@click.argument("profiles", nargs=-1, required=True)
+@click.option(
+    "--rounds",
+    type=int,
+    default=1,
+    show_default=True,
+    help="Number of tournament rounds to play",
+)
+@click.option(
+    "--seed",
+    type=int,
+    default=42,
+    show_default=True,
+    help="Random seed for deterministic behavior",
+)
+@click.option(
+    "--runner",
+    type=click.Choice(["mock", "replay-dir", "cmd"]),
+    default="mock",
+    show_default=True,
+    help="Match runner backend",
+)
+@click.option(
+    "--replay-dir",
+    type=click.Path(exists=True, file_okay=False),
+    default=None,
+    help="Directory containing replay files (for replay-dir runner)",
+)
+@click.option(
+    "--output-dir",
+    type=click.Path(file_okay=False),
+    default="dist/benchmark",
+    show_default=True,
+    help="Output directory for benchmark artifacts",
+)
+def benchmark(
+    profiles: tuple[str, ...],
+    rounds: int,
+    seed: int,
+    runner: str,
+    replay_dir: str | None,
+    output_dir: str,
+) -> None:
+    """Run AI-vs-AI benchmark matches between profiles.
+
+    PROFILES are two or more profile names or YAML paths to benchmark.
+    """
+    from contender.ladder import TournamentRunner, export_json, export_markdown
+    from contender.runner import (
+        ContenderSpec,
+        ExternalCommandRunner,
+        MockMatchRunner,
+        ReplayDirRunner,
+    )
+
+    if len(profiles) < 2:
+        click.echo("Error: At least 2 profiles are required for benchmark", err=True)
+        sys.exit(1)
+
+    # Resolve runner
+    if runner == "mock":
+        match_runner = MockMatchRunner()
+    elif runner == "replay-dir":
+        if not replay_dir:
+            click.echo("Error: --replay-dir required for replay-dir runner", err=True)
+            sys.exit(1)
+        match_runner = ReplayDirRunner(replay_dir)
+    else:  # cmd
+        match_runner = ExternalCommandRunner()
+
+    # Resolve contender specs
+    contenders: list[ContenderSpec] = []
+    for profile in profiles:
+        profile_path = Path(profile)
+        if not profile_path.exists():
+            profile_path = Path("configs/personalities") / f"{profile}.yaml"
+
+        if not profile_path.exists():
+            click.echo(f"Error: Profile not found: {profile}", err=True)
+            sys.exit(1)
+
+        contenders.append(
+            ContenderSpec(
+                name=profile_path.stem,
+                profile_path=str(profile_path),
+            )
+        )
+
+    # Run tournament
+    tournament = TournamentRunner(runner=match_runner)
+    try:
+        report = tournament.run_round_robin(contenders, seed=seed)
+    except Exception as e:
+        click.echo(f"Error running benchmark: {e}", err=True)
+        sys.exit(1)
+
+    # Write artifacts
+    out_path = Path(output_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    json_path = out_path / "benchmark.json"
+    md_path = out_path / "benchmark.md"
+
+    export_json(report, str(json_path))
+    export_markdown(report, str(md_path))
+
+    # Print Markdown leaderboard to stdout
+    click.echo(export_markdown(report))
+    click.echo(f"\nArtifacts written to: {out_path}")
+
+
+@cli.command(name="tune")
+@click.argument("base_profile")
+@click.option(
+    "--generations",
+    type=int,
+    default=10,
+    show_default=True,
+    help="Number of generations to evolve",
+)
+@click.option(
+    "--population",
+    type=int,
+    default=5,
+    show_default=True,
+    help="Population size per generation",
+)
+@click.option(
+    "--rounds",
+    type=int,
+    default=1,
+    show_default=True,
+    help="Number of evaluation rounds per candidate",
+)
+@click.option(
+    "--seed",
+    type=int,
+    default=42,
+    show_default=True,
+    help="Random seed for deterministic behavior",
+)
+@click.option(
+    "--space",
+    type=click.Path(dir_okay=False),
+    default="configs/tuning_space.yaml",
+    show_default=True,
+    help="Path to tuning space YAML configuration",
+)
+@click.option(
+    "--runner",
+    type=click.Choice(["mock", "replay-dir", "cmd"]),
+    default="mock",
+    show_default=True,
+    help="Match runner backend",
+)
+@click.option(
+    "--replay-dir",
+    type=click.Path(exists=True, file_okay=False),
+    default=None,
+    help="Directory containing replay files (for replay-dir runner)",
+)
+@click.option(
+    "--output-dir",
+    type=click.Path(file_okay=False),
+    default="dist/tune",
+    show_default=True,
+    help="Output directory for tuning artifacts",
+)
+def tune(
+    base_profile: str,
+    generations: int,
+    population: int,
+    rounds: int,
+    seed: int,
+    space: str,
+    runner: str,
+    replay_dir: str | None,
+    output_dir: str,
+) -> None:
+    """Tune a base profile using evolutionary hyperparameter optimization.
+
+    BASE_PROFILE is the profile name or YAML path to tune from.
+    """
+    from contender.runner import (
+        ContenderSpec,
+        ExternalCommandRunner,
+        MockMatchRunner,
+        ReplayDirRunner,
+    )
+    from contender.tuner import ContenderTuner, ParameterSpace
+
+    # Resolve base profile path
+    profile_path = Path(base_profile)
+    if not profile_path.exists():
+        profile_path = Path("configs/personalities") / f"{base_profile}.yaml"
+
+    if not profile_path.exists():
+        click.echo(f"Error: Profile not found: {base_profile}", err=True)
+        sys.exit(1)
+
+    # Load base config
+    try:
+        core_config = load_core_macro_config("configs/core_macro.yaml")
+        personality_config = load_personality_config(str(profile_path))
+    except Exception as e:
+        click.echo(f"Error loading configuration: {e}", err=True)
+        sys.exit(1)
+
+    base_config = MetisConfig(
+        core_macro=core_config,
+        personality=personality_config,
+        scouting=personality_config.scouting if personality_config else None,
+        military=personality_config.military if personality_config else None,
+        duc=personality_config.duc if personality_config else None,
+    )
+
+    # Load tuning space
+    try:
+        tuning_space = ParameterSpace.from_yaml(space)
+    except Exception as e:
+        click.echo(f"Error loading tuning space: {e}", err=True)
+        sys.exit(1)
+
+    # Resolve runner
+    if runner == "mock":
+        match_runner = MockMatchRunner()
+    elif runner == "replay-dir":
+        if not replay_dir:
+            click.echo("Error: --replay-dir required for replay-dir runner", err=True)
+            sys.exit(1)
+        match_runner = ReplayDirRunner(replay_dir)
+    else:  # cmd
+        match_runner = ExternalCommandRunner()
+
+    # Create opponent spec (use base profile as opponent for self-play tuning)
+    opponent = ContenderSpec(
+        name=f"{profile_path.stem}_base",
+        profile_path=str(profile_path),
+        config=base_config,
+    )
+
+    # Run tuning
+    tuner = ContenderTuner(
+        tuning_space=tuning_space,
+        base_config=base_config,
+        runner=match_runner,
+        seed=seed,
+    )
+
+    try:
+        result = tuner.tune(
+            opponent=opponent,
+            generations=generations,
+            population_size=population,
+        )
+    except Exception as e:
+        click.echo(f"Error during tuning: {e}", err=True)
+        sys.exit(1)
+
+    # Write artifacts
+    out_path = Path(output_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    tuned_profile_path = out_path / f"{profile_path.stem}_tuned.yaml"
+    summary_path = out_path / "tuning_summary.md"
+
+    tuner.export_profile(result.best_config, tuned_profile_path)
+
+    # Write summary report
+    summary_lines = [
+        "# Tuning Summary",
+        "",
+        f"**Base Profile:** {profile_path.stem}",
+        f"**Generations:** {result.generations}",
+        f"**Population:** {population}",
+        f"**Seed:** {result.seed}",
+        f"**Best Score:** {result.best_score:.2f}",
+        "",
+        "## Score History",
+        "",
+    ]
+    for i, score in enumerate(result.history, start=1):
+        summary_lines.append(f"- Generation {i}: {score:.2f}")
+    summary_lines.extend(["", f"**Tuned Profile:** {tuned_profile_path}", ""])
+
+    summary_path.write_text("\n".join(summary_lines), encoding="utf-8")
+
+    click.echo(f"Tuning complete!")
+    click.echo(f"Best score: {result.best_score:.2f}")
+    click.echo(f"Tuned profile: {tuned_profile_path}")
+    click.echo(f"Summary report: {summary_path}")
+
+
 def compile_profile(config: MetisConfig, profile_name: str) -> Script:
     """Compile a Metis profile to Script IR.
 
